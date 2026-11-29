@@ -1,3 +1,4 @@
+import { probePublicSpotFeed } from './src/lib/publicSpotFeedProbeServer';
 import { verifySignedResearchAlert } from './src/lib/signedResearchAlertServer';
 import { ResearchAlertReplayStore } from './src/lib/researchAlertReplayStore';
 import { resolveSessionSigningKey, isManualVaultGainDemoEnabled } from './src/lib/serverSecurityPolicy.mjs';
@@ -8210,6 +8211,20 @@ async function startServer() {
     } finally {
       clearTimeout(timeout);
     }
+  });
+
+  // Owner-only, bounded public market connectivity check. No account or order routing.
+  app.post('/api/market/public-spot/probe', requireOperatorAuth, requireMasterControlOwner, createRateLimiter('public_spot_probe', 6, 60_000), async (req, res) => {
+    if (process.env.FORGE_PUBLIC_SPOT_PROBE_ENABLED !== 'true') {
+      return res.status(503).json({ok:false,code:'PROBE_DISABLED',executionAllowed:false});
+    }
+    const provider = req.body?.provider;
+    const symbol = req.body?.symbol;
+    if ((provider !== 'BYBIT_WS' && provider !== 'OKX_WS') || typeof symbol !== 'string' || !/^[A-Z0-9]{2,15}USDT$/.test(symbol)) {
+      return res.status(400).json({ok:false,code:'INVALID_PROBE_REQUEST',executionAllowed:false});
+    }
+    const result = await probePublicSpotFeed(provider,symbol);
+    return res.status(result.ok ? 200 : 503).json(result);
   });
 
   // --- CoinGecko Secure Reference Provider & Smart Market Data Router Endpoints ---
