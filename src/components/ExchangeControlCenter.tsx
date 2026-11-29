@@ -20,6 +20,7 @@ import {
 } from '../lib/platformArchitecture';
 import type { OtpProviderReadiness } from '../lib/otpChallenge';
 import { LiveSwitchSecurityModal } from './LiveSwitchSecurityModal';
+import { ScopedAccountPreflightPanel } from './ScopedAccountPreflightPanel';
 
 interface ControlCenterResponse {
   ok: boolean;
@@ -309,6 +310,8 @@ export function ExchangeControlCenter() {
         </div>
         {probeResult && <p role="status" className={probeResult.tone==='ok'?'text-xs text-emerald-300':'text-xs text-amber-300'}>{probeResult.text}</p>}
       </section>
+
+      <ScopedAccountPreflightPanel key={user?.uid ?? 'guest'} signedIn={Boolean(user?.uid && user.emailVerified)} />
 
       {/* Per-Exchange Control Matrix */}
       <div className="p-5 grid grid-cols-1 gap-4 md:grid-cols-2">
