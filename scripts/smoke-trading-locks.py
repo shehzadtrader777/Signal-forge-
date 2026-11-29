@@ -63,6 +63,12 @@ check("/api/freqtrade/state", 401, authorized=False)
 check("/api/freqtrade/state", 200, response_header=("Cache-Control", "no-store"))
 for route in ["/api/freqtrade/mode", "/api/freqtrade/signal/execute", "/api/freqtrade/positions/1/close", "/api/freqtrade/tick", "/api/freqtrade/rpc/command", "/api/freqtrade/audit/dispatch"]:
     check(route, 401, {}, authorized=False)
+check("/api/telegram/streams/status", 401, authorized=False)
+check("/api/telegram/webhook/info", 401, authorized=False)
+check("/api/telegram/webhook/drill", 401, {}, authorized=False)
+drill = check("/api/telegram/webhook/drill", 200, {"update_id":12345,"message":{"chat":{"id":123456,"type":"private"},"text":"/audit"}})
+assert drill["simulated"] is True and drill["deliveryAttempted"] is False
+check("/api/telegram/webhook", 401, {"update_id":12345}, authorized=True)
 check("/api/vault/state", 401, authorized=False)
 snapshot = check("/api/vault/state", 200, response_header=("Cache-Control", "no-store"))
 assert snapshot["provenance"] == "UNVERIFIED_RESEARCH_SIMULATION"

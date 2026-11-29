@@ -1,3 +1,4 @@
+import { isConfiguredDeveloperChat } from './src/lib/telegramStreams';
 import { validateDemoAccountResponse, parseDemoProbeVenue } from './src/lib/step3ReadinessAudit';
 import { classifyStopLevel, type RecordedCloseReason } from './src/lib/historyExitClassification';
 import { PublicSpotResearchStream } from './src/lib/publicSpotResearchStreamServer';
@@ -2608,7 +2609,6 @@ const gainerAlertsLog: GainerAlertEvent[] = [];
 const previousGainerSnapshot = new Map<string, { rank: number; change: number }>();
 const lastGainerAlertTime = new Map<string, number>();
 
-let discoveredTelegramChatId: string | null = null;
 let boundDeveloperChatId: string | null = resolveTelegramConfig(process.env).devChatId;
 let autoBoundDeveloperViaWebhook = false;
 
@@ -3555,38 +3555,6 @@ function sampleSystemHealthAndLatencies(): {
   };
 }
 
-async function resolveTelegramChatId(token: string): Promise<string | null> {
-  const configuredChatId = getPublicChannelChatId();
-  if (configuredChatId) return configuredChatId;
-  if (discoveredTelegramChatId) return discoveredTelegramChatId;
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 3000);
-  try {
-    const res = await fetch(`https://api.telegram.org/bot${token}/getUpdates?limit=10`, {
-      signal: controller.signal,
-    });
-    if (!res.ok) return null;
-    const json = await res.json();
-    const updates = Array.isArray(json.result) ? json.result : [];
-    for (let i = updates.length - 1; i >= 0; i--) {
-      const chat = updates[i]?.message?.chat ?? updates[i]?.channel_post?.chat;
-      const chatId = chat?.id;
-      if (chatId !== undefined && chatId !== null) {
-        if (chat?.type === 'private' && !boundDeveloperChatId) {
-          boundDeveloperChatId = String(chatId);
-        }
-        discoveredTelegramChatId = String(chatId);
-        return discoveredTelegramChatId;
-      }
-    }
-  } catch {
-    // Best-effort lookup
-  } finally {
-    clearTimeout(timer);
-  }
-  return null;
-}
-
 async function sendTelegramRawMessage(params: {
   chatId: string;
   text: string;
@@ -3620,12 +3588,7 @@ async function sendTelegramAlertIfConfigured(
   }
   const token = getTelegramBotToken();
   if (!token) return false;
-  const configuredChatId = getPublicChannelChatId();
-  const rawChannel = preferChannel ? process.env.TELEGRAM_CHANNEL_ID : undefined;
-  const normalizedChannel = rawChannel
-    ? rawChannel.replace(/^https?:\/\/t\.me\//i, '@').replace(/^@@+/, '@')
-    : undefined;
-  const chatId = configuredChatId || normalizedChannel || (await resolveTelegramChatId(token));
+  const chatId = preferChannel ? getPublicChannelChatId() : getDeveloperPrivateChatId();
   if (!chatId) return false;
 
   const targetStream = preferChannel ? 'PUBLIC_CHANNEL' : 'PERSONAL_ADMIN';
@@ -8708,20 +8671,12 @@ async function startServer() {
     });
   });
 
-  app.get('/api/telegram/streams/status', async (req, res) => {
-    const status = buildTelegramDualStreamStatus();
-    const isOwner = await isRequestAuthenticatedOwnerOrOperator(req);
-    if (!isOwner) {
-      return res.json({
-        ...status,
-        botAuthError: null,
-        configAdvisories: [],
-      });
-    }
-    return res.json(status);
+  app.get('/api/telegram/streams/status', requireOperatorAuth, requireMasterControlOwner, (_req, res) => {
+    res.setHeader('Cache-Control','no-store');
+    return res.json(buildTelegramDualStreamStatus());
   });
 
-  app.post('/api/telegram/signal', requireOperatorAuth, standardWriteRateLimit, async (req, res) => {
+  app.post('/api/telegram/signal', requireOperatorAuth, requireMasterControlOwner, standardWriteRateLimit, async (req, res) => {
     const {
       symbol,
       direction,
@@ -9731,7 +9686,7 @@ async function startServer() {
     }
   });
 
-  app.post('/api/telegram/audit/dispatch', requireOperatorAuth, standardWriteRateLimit, async (req, res) => {
+  app.post('/api/telegram/audit/dispatch', requireOperatorAuth, requireMasterControlOwner, standardWriteRateLimit, async (req, res) => {
     const kindRaw = String(req.body?.kind || 'CONTINUOUS_AUDIT').toUpperCase();
     const kind: SystemAuditLogEntry['kind'] =
       kindRaw === 'DAILY_DIGEST' ? 'DAILY_DIGEST' : 'CONTINUOUS_AUDIT';
@@ -9743,7 +9698,7 @@ async function startServer() {
     });
   });
 
-  app.post('/api/telegram/audit/schedule', requireOperatorAuth, standardWriteRateLimit, (req, res) => {
+  app.post('/api/telegram/audit/schedule', requireOperatorAuth, requireMasterControlOwner, standardWriteRateLimit, (req, res) => {
     const { dailyAutoDeliveryEnabled, dailyScheduledUtcHour, developerChatId } = req.body || {};
     if (typeof dailyAutoDeliveryEnabled === 'boolean') {
       dailyAuditAutoDeliveryEnabled = dailyAutoDeliveryEnabled;
@@ -9784,7 +9739,7 @@ async function startServer() {
     });
   });
 
-  app.post('/api/telegram/webhook/register', requireOperatorAuth, standardWriteRateLimit, async (req, res) => {
+  app.post('/api/telegram/webhook/register', requireOperatorAuth, requireMasterControlOwner, standardWriteRateLimit, async (req, res) => {
     const explicitUrl = typeof req.body?.webhookUrl === 'string' ? req.body.webhookUrl : undefined;
     const outcome = await registerTelegramWebhook(explicitUrl);
     return res.status(outcome.ok ? 200 : 400).json({
@@ -9793,7 +9748,8 @@ async function startServer() {
     });
   });
 
-  app.get('/api/telegram/webhook/info', async (_req, res) => {
+  app.get('/api/telegram/webhook/info', requireOperatorAuth, requireMasterControlOwner, async (_req, res) => {
+    res.setHeader('Cache-Control','no-store');
     const token = getTelegramBotToken();
     if (!token) {
       return res.json({
@@ -9842,89 +9798,46 @@ async function startServer() {
     }
   });
 
-  // Inbound Telegram Bot Webhook Receiver (Secret-token verified or authenticated operator test)
+  // Owner-only parser drill: no delivery, destination changes, or real event logging.
+  app.post('/api/telegram/webhook/drill', requireOperatorAuth, requireMasterControlOwner, standardWriteRateLimit, (req,res)=>{
+    const parsed=parseTelegramWebhookUpdate(req.body);
+    if(!parsed.valid)return res.status(400).json({ok:false,error:'Malformed Telegram update.'});
+    return res.json({ok:true,simulated:true,deliveryAttempted:false,event:{updateId:parsed.updateId,actionTaken:'Parser drill only; no message sent or chat bound.'}});
+  });
+
+  // Real Telegram webhook: provider secret authenticates transport, not the sender's authority.
+  const seenTelegramUpdates = new Set<number>();
   app.post('/api/telegram/webhook', standardWriteRateLimit, async (req, res) => {
     const expectedSecret = getTelegramWebhookSecret();
     const providedSecret = String(req.headers['x-telegram-bot-api-secret-token'] || '');
-    const isOperatorSimulated =
-      hasConfiguredOperatorToken(req) ||
-      verifyOperatorSessionToken(req.headers['x-signal-session']);
-
-    if (!isOperatorSimulated) {
-      if (!expectedSecret) {
-        return res.status(401).json({
-          ok: false,
-          code: 'WEBHOOK_SECRET_NOT_CONFIGURED',
-          error:
-            'Inbound Telegram webhook is locked fail-closed until TELEGRAM_WEBHOOK_SECRET is configured.',
-        });
-      }
-      if (!timingSafeEqualStr(providedSecret, expectedSecret)) {
-        return res.status(401).json({
-          ok: false,
-          code: 'INVALID_WEBHOOK_SECRET',
-          error: 'Invalid X-Telegram-Bot-Api-Secret-Token header.',
-        });
-      }
-    }
-
+    if (!expectedSecret) return res.status(401).json({ok:false,code:'WEBHOOK_SECRET_NOT_CONFIGURED'});
+    if (!timingSafeEqualStr(providedSecret,expectedSecret)) return res.status(401).json({ok:false,code:'INVALID_WEBHOOK_SECRET'});
     const parsed = parseTelegramWebhookUpdate(req.body);
-    if (!parsed.valid) {
-      return res.status(400).json({ ok: false, error: 'Malformed Telegram webhook update payload.' });
-    }
-
+    if (!parsed.valid || !Number.isSafeInteger(parsed.updateId) || parsed.updateId<=0) return res.status(400).json({ok:false,error:'Malformed Telegram webhook update.'});
+    if(seenTelegramUpdates.has(parsed.updateId))return res.json({ok:true});
+    seenTelegramUpdates.add(parsed.updateId);
+    if(seenTelegramUpdates.size>10000){const first=seenTelegramUpdates.values().next().value;if(first!==undefined)seenTelegramUpdates.delete(first);}
+    if(!isConfiguredDeveloperChat(parsed.chatId,parsed.chatType,getDeveloperPrivateChatId(),getPublicChannelChatId()))return res.json({ok:true});
     telegramWebhookTotalInbound += 1;
     telegramWebhookLastInboundAt = new Date().toISOString();
-
-    let actionTaken = 'Update acknowledged';
-    if (parsed.chatType === 'private' && parsed.chatId) {
-      if (parsed.command === '/start' || parsed.command === '/bind_dev') {
-        if (parsed.chatId !== getPublicChannelChatId()) {
-          boundDeveloperChatId = parsed.chatId;
-          autoBoundDeveloperViaWebhook = true;
-          actionTaken = 'Bound developer private audit stream & replied with live telemetry';
-          await dispatchDeveloperSystemAudit('WEBHOOK_COMMAND', parsed.chatId);
-        }
-      } else if (parsed.command === '/audit' || parsed.command === '/status' || parsed.command === '/health') {
-        if (!boundDeveloperChatId && parsed.chatId !== getPublicChannelChatId()) {
-          boundDeveloperChatId = parsed.chatId;
-          autoBoundDeveloperViaWebhook = true;
-        }
-        actionTaken = `Dispatched live developer system audit for ${parsed.command}`;
-        await dispatchDeveloperSystemAudit('WEBHOOK_COMMAND', parsed.chatId);
-      } else if (parsed.command === '/daily') {
-        actionTaken = 'Dispatched on-demand daily system audit report';
-        await dispatchDeveloperSystemAudit('DAILY_DIGEST', parsed.chatId);
-      } else if (parsed.command === '/signals') {
-        const latest = publicSignalStreamLog.slice(0, 3);
-        const replyText =
-          latest.length > 0
-            ? latest.map((s) => s.formattedMessage).join('\n\n---\n\n')
-            : '[SIGNAL FORGE] No public trade signals dispatched yet in current session.';
-        await sendTelegramRawMessage({ chatId: parsed.chatId, text: replyText });
-        actionTaken = `Replied with ${latest.length} recent Signal Forge trade alerts`;
-      }
+    let actionTaken='Authorized developer update acknowledged';
+    if(parsed.command==='/audit'||parsed.command==='/status'||parsed.command==='/health'||parsed.command==='/start'){
+      actionTaken='Developer audit requested';
+      await dispatchDeveloperSystemAudit('WEBHOOK_COMMAND');
+    }else if(parsed.command==='/daily'){
+      actionTaken='Daily developer audit requested';
+      await dispatchDeveloperSystemAudit('DAILY_DIGEST');
+    }else if(parsed.command==='/bind_dev'){
+      actionTaken='Chat binding unchanged; use owner settings.';
     }
-
-    const inboundRecord: TelegramWebhookInboundEvent = {
-      id: `wh_${parsed.updateId || Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
-      updateId: parsed.updateId,
-      chatId: parsed.chatId ? maskChatId(parsed.chatId) : 'unknown',
-      chatType: parsed.chatType,
-      senderLabel: parsed.senderLabel,
-      command: parsed.command,
-      textPreview: parsed.text.slice(0, 120) || '(no text)',
-      actionTaken,
-      timestamp: telegramWebhookLastInboundAt,
+    const inboundRecord:TelegramWebhookInboundEvent={
+      id:'wh_'+parsed.updateId,updateId:parsed.updateId,chatId:maskChatId(parsed.chatId!),
+      chatType:parsed.chatType,senderLabel:'Configured developer',command:parsed.command,
+      textPreview:parsed.command??'(no command)',actionTaken,timestamp:telegramWebhookLastInboundAt,
     };
     recentWebhookEventsLog.unshift(inboundRecord);
-    if (recentWebhookEventsLog.length > 25) recentWebhookEventsLog.length = 25;
-
-    return res.json({
-      ok: true,
-      event: inboundRecord,
-      status: buildTelegramDualStreamStatus(),
-    });
+    if(recentWebhookEventsLog.length>25)recentWebhookEventsLog.length=25;
+    return res.json({ok:true});
   });
 
   // Autonomous Backend Monitoring Agent Health & Sub-Second SSE Heartbeat Stream (Spot Priority)
