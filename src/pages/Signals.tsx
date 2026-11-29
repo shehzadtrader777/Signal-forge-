@@ -1,5 +1,6 @@
 import { CoinMark, SignalTimeMetadata } from '../components/SignalTimeMetadata';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { matchesSignalAge, matchesSignalTimeframe, type SignalAgeFilter, type SignalTimeframeFilter } from '../lib/signalTimeMetadata';
 import { useNavigate } from 'react-router-dom';
 import {
   Activity,
@@ -69,6 +70,10 @@ export function Signals() {
   } = useApp();
 
   const [filters, setFilters] = useState<MasterSignalFilterConfig>(DEFAULT_MASTER_SIGNAL_FILTERS);
+  const [cardTimeframe,setCardTimeframe]=useState<SignalTimeframeFilter>('ALL');
+  const [evaluationAge,setEvaluationAge]=useState<SignalAgeFilter>('ALL');
+  const [filterNow,setFilterNow]=useState(()=>Date.now());
+  useEffect(()=>{const timer=window.setInterval(()=>setFilterNow(Date.now()),15000);return()=>window.clearInterval(timer);},[]);
   const [executingId, setExecutingId] = useState<string | null>(null);
   const [routingId, setRoutingId] = useState<string | null>(null);
   const [routedSuccessIds, setRoutedSuccessIds] = useState<Record<string, boolean>>({});
@@ -135,8 +140,11 @@ export function Signals() {
   );
 
   const qualifiedSetups = useMemo(
-    () => filterMasterCoordinatorSetups(allSetups, filters),
-    [allSetups, filters]
+    () => filterMasterCoordinatorSetups(allSetups, filters).filter(setup=>
+      matchesSignalTimeframe(setup.analysisTimeframe,cardTimeframe)&&
+      matchesSignalAge(setup.evaluatedAt,evaluationAge,Math.max(filterNow,Date.now()))
+    ),
+    [allSetups, filters, cardTimeframe, evaluationAge, filterNow]
   );
 
   const summary = useMemo(
@@ -156,7 +164,7 @@ export function Signals() {
     filters.moveFilter === 'ALL' &&
     filters.directionFilter === 'ALL' &&
     !filters.topGainersOnly &&
-    filters.excludeVetoed;
+    filters.excludeVetoed && cardTimeframe==='ALL' && evaluationAge==='ALL';
 
   const handleDispatchTelegram = async (setup: MasterCoordinatorSetup) => {
     setRoutingId(setup.id);
@@ -435,7 +443,7 @@ export function Signals() {
             {!isDefaultFilter && (
               <button
                 type="button"
-                onClick={() => setFilters(DEFAULT_MASTER_SIGNAL_FILTERS)}
+                onClick={() => {setFilters(DEFAULT_MASTER_SIGNAL_FILTERS);setCardTimeframe('ALL');setEvaluationAge('ALL');}}
                 className="rounded-md border border-slate-700 bg-[#0d1323] px-2.5 py-1 text-[11px] font-semibold text-blue-300 hover:border-[#3b82f6] cursor-pointer whitespace-nowrap"
               >
                 Reset Strict (&ge;86%)
@@ -569,6 +577,19 @@ export function Signals() {
             </select>
           </div>
         </div>
+      </section>
+
+      <section aria-label="Displayed setup time filters" className="rounded-xl border border-slate-800 bg-[#111827] p-3">
+        <div className="flex flex-wrap items-end gap-3 text-xs text-slate-300">
+          <label className="flex flex-col gap-1">Card analysis timeframe
+            <select data-testid="setup-analysis-timeframe" value={cardTimeframe} onChange={e=>setCardTimeframe(e.target.value as SignalTimeframeFilter)} className="rounded border border-slate-700 bg-[#0d1323] p-2"><option value="ALL">All</option>{TIMEFRAMES.map(tf=><option key={tf} value={tf}>{tf.toUpperCase()}</option>)}<option value="UNKNOWN">Unknown</option></select>
+          </label>
+          <label className="flex flex-col gap-1">Last evaluation
+            <select data-testid="setup-evaluation-age" value={evaluationAge} onChange={e=>setEvaluationAge(e.target.value as SignalAgeFilter)} className="rounded border border-slate-700 bg-[#0d1323] p-2"><option value="ALL">Any time</option><option value="15M">Last 15m</option><option value="1H">Last 1h</option><option value="24H">Last 24h</option><option value="7D">Last 7 days</option><option value="30D">Last 30 days</option></select>
+          </label>
+          <button type="button" onClick={()=>{setCardTimeframe('ALL');setEvaluationAge('ALL');}} className="rounded border border-slate-700 px-3 py-2">Clear time filters</button>
+        </div>
+        <p className="mt-2 text-[11px] text-slate-400">These filters change displayed coordinator setups only, not scan frequency or execution settings. Evaluation time is not original signal issuance time; pinned signal generation times are shown on Dashboard.</p>
       </section>
 
       {/* Synchronous Feedback Banner (after execution or Telegram action) */}

@@ -59,3 +59,7 @@ Implement adapters incrementally using mock fixtures and official sandbox endpoi
 ## Account-specific financial history foundation
 - Extend the existing isolated financial settlement ledger with owner/venue/account-bound exact fixed-point totals and stable cursor pagination (maximum 100 records per read). Unknown and foreign accounts return the same denial. Paper and LIVE scopes are refused by this verified Testnet settlement store; tracked signals and simulations cannot be counted as exchange settlement evidence.
 - The store still has no active HTTP writer or default provider verifier; no existing global position history is migrated, and no user-facing verified PnL is claimed. Connect only after independently verified sandbox settlement ingestion, authenticated account binding and review. Production and LIVE remain locked.
+
+## Signal presentation follow-up
+- Signals Hub now filters displayed setups by inferred analysis timeframe and last evaluation age, independently of the scanner and execution controls. Evaluation time is deliberately not called original signal issuance time; the dashboard's pinned records retain their generation timestamps.
+- Local hand-drawn visual marks cover the ten default tracked assets (BTC, ETH, SOL, BNB, XRP, AVAX, LINK, ADA, DOGE, NEAR). These are recognizable approximations, not an official licensed logo asset pack. Unrecognized tokens retain text monograms rather than unrelated images. Visual review and verified logo licensing remain outstanding.
