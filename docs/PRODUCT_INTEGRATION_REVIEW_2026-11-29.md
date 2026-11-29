@@ -50,3 +50,8 @@ Implement adapters incrementally using mock fixtures and official sandbox endpoi
 - Global AI provider vault reads, updates, replacement, revocation and connectivity tests; global risk changes; and global execution mode changes require both operator and owner authorization (including the explicitly configured automation operator token). Paid subscription roles alone do not authorize these shared settings.
 - Control Center OTP sender information is masked; scoped account inventory/preflight and continuous stream diagnostics are non-cacheable.
 - Account preflight remains separate and read-only. The legacy global execution state is not a user-scoped ledger and still requires a separate migration and runtime review before multi-user execution.
+
+## Isolated scoped credential diagnostic
+- Run `node --import tsx scripts/verify-scoped-binance-demo.ts` only in a separate staging runtime with `SF_ALLOW_SCOPED_DEMO_CHECK=YES` and `SF_STAGING_CONTEXT=ISOLATED`. Inject a dedicated user's HMAC Spot Testnet key pair through the runtime secret manager as `SF_SCOPED_TESTNET_KEY` and `SF_SCOPED_TESTNET_SECRET`. Never paste keys in command arguments, chat, Git, browser storage or logs.
+- The fixed Testnet account GET returns redacted status only. No private credentials are stored, no balance/UID is returned, and no account is registered. A true or unknown withdrawal flag prevents acceptance; the account-level flag is not proof of key-specific permissions. Independently verify ownership and permissions before provisioning a per-user vault or enrollment. No order endpoint is called and LIVE remains locked.
+- The CLI is not run by CI with credentials; fixtures exercise the request contract. Real provider acceptance must be recorded separately in isolated staging.
