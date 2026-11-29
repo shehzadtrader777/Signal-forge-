@@ -59,6 +59,12 @@ try {
       for(const theme of ['Dark Forge','Light Forge']){
         await page.getByRole('button',{name:theme,exact:true}).click();
         assert.ok(await artwork.isVisible());
+        const ratios=await page.locator('#guide').evaluate(guide=>{
+          const lum=color=>{const rgb=color.match(/[\d.]+/g).slice(0,3).map(Number).map(v=>{v/=255;return v<=.04045?v/12.92:((v+.055)/1.055)**2.4;});return .2126*rgb[0]+.7152*rgb[1]+.0722*rgb[2];};
+          const ratio=(selector,bgSelector)=>{const el=guide.querySelector(selector);const bg=bgSelector?guide.querySelector(bgSelector):guide.closest('.neo-page');const a=lum(getComputedStyle(el).color),b=lum(getComputedStyle(bg).backgroundColor);return (Math.max(a,b)+.05)/(Math.min(a,b)+.05);};
+          return [ratio('h2'),ratio('.neo-guide-label'),ratio('p'),ratio('.neo-guide-title','.neo-guide-card'),ratio('.neo-guide-answer p','.neo-guide-answer'),ratio('button[aria-pressed="true"]','button[aria-pressed="true"]'),ratio('button[aria-pressed="false"]','button[aria-pressed="false"]')];
+        });
+        assert.ok(ratios.every(r=>r>=4.5),'Guide text contrast must be >=4.5:1: '+ratios.join(', '));
         assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),'Welcome page must fit viewport');
       }
     });

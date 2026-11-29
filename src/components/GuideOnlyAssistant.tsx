@@ -14,7 +14,7 @@ export function GuideOnlyAssistant() {
   const [active, setActive] = useState<number>(0);
   return (
     <section id="guide" className="mx-auto max-w-6xl py-16 sm:py-24" aria-labelledby="guide-title">
-      <div className="mb-8 flex items-center gap-3 text-slate-500">
+      <div className="neo-guide-label mb-8 flex items-center gap-3 text-slate-500">
         <Sparkles size={20} aria-hidden="true" />
         <span className="text-xs font-semibold uppercase tracking-[0.22em]">Platform guidance</span>
       </div>
@@ -24,8 +24,8 @@ export function GuideOnlyAssistant() {
           <p className="mt-4 max-w-lg leading-7 text-slate-600">Explore how Signal Forge works with clear, educational explanations. This first release is a curated guide; conversational AI features are not connected yet.</p>
           <p className="mt-6 flex items-start gap-2 text-sm text-slate-600"><ShieldCheck className="mt-0.5 shrink-0" size={18} aria-hidden="true" /> Read-only: no orders, account changes, private data access or trading-mode unlocks.</p>
         </div>
-        <div className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7">
-          <div className="mb-5 flex items-center gap-2 font-semibold text-slate-900"><BookOpen size={19} aria-hidden="true" /> Explore common questions</div>
+        <div className="neo-guide-card rounded-3xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7">
+          <div className="neo-guide-title mb-5 flex items-center gap-2 font-semibold text-slate-900"><BookOpen size={19} aria-hidden="true" /> Explore common questions</div>
           <div className="flex flex-wrap gap-2" role="group" aria-label="Guide topics">
             {TOPICS.map((topic, index) => (
               <button type="button" key={topic.question} onClick={() => setActive(index)} aria-pressed={active === index}
@@ -34,7 +34,7 @@ export function GuideOnlyAssistant() {
               </button>
             ))}
           </div>
-          <div role="status" aria-live="polite" className="mt-6 rounded-2xl bg-slate-50 p-5">
+          <div role="status" aria-live="polite" className="neo-guide-answer mt-6 rounded-2xl bg-slate-50 p-5">
             <h3 className="font-semibold text-slate-900">{TOPICS[active].question}</h3>
             <p className="mt-3 text-sm leading-7 text-slate-600">{TOPICS[active].answer}</p>
           </div>
