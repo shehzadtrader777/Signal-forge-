@@ -84,7 +84,7 @@ export function Auth() {
     <div className="mx-auto max-w-md px-4 py-14">
       <div className="rounded-xl border border-slate-800/90 bg-[#111827] p-6 sm:p-8 space-y-6">
         <div>
-          <span className="text-xs font-medium text-[#3b82f6]">Signal Forge Account</span>
+          <div className="mb-4 flex justify-center"><ForgeBrandMark className="h-14 w-14" animate /></div>
           <h1 className="mt-1 font-display text-2xl font-bold text-white">
             {user
               ? 'Account Connected'
@@ -100,7 +100,6 @@ export function Auth() {
         {user && (
           <div className="rounded-xl border border-cyan-500/30 bg-cyan-500/5 p-4">
             <div className="flex items-center gap-2">
-              <ForgeBrandMark className="h-9 w-9" />
               <div><p className="text-[11px] font-semibold uppercase tracking-widest text-cyan-300">Signal Forge ID</p>
                 <p className="text-xs text-slate-400">Permanent account reference</p></div>
             </div>
