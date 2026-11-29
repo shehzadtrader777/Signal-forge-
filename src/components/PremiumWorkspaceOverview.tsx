@@ -70,7 +70,7 @@ export function PremiumWorkspaceOverview() {
       {order.map((id, index) => {
         const tile = TILES.find(t => t.id === id)!;
         const Icon = icons[id];
-        return <article className="neo-workspace-tile" key={id}>
+        return <article className="neo-workspace-tile" data-interactive={!editing} key={id}>
           <span className="neo-workspace-icon"><Icon size={20} aria-hidden="true"/></span>
           <div><h3>{tile.label}</h3><p>{tile.description}</p></div>
           {editing ? <div className="neo-workspace-movers">

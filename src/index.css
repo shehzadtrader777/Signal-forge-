@@ -200,3 +200,15 @@
 ::-webkit-scrollbar-thumb:hover {
   background: #06b6d4;
 }
+
+/* Shared interaction cues: no layout shift, no continuous animation, no change to action semantics. */
+@layer base {
+  :where(button:not(:disabled):not([aria-disabled="true"]),a[href],select:not(:disabled),[role="button"]:not([aria-disabled="true"])):focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+  :where(button:disabled,[aria-disabled="true"]) { cursor: not-allowed; }
+  :where(button:not(:disabled):not([aria-disabled="true"]),[role="button"]:not([aria-disabled="true"])):active { outline: 2px solid currentColor; outline-offset: 1px; }
+  @media (hover:hover) and (pointer:fine) {
+    :where(button:not(:disabled):not([aria-disabled="true"]),[role="button"]:not([aria-disabled="true"])):hover { outline: 1px solid currentColor; outline-offset: 2px; }
+    :where(a[href]):hover { text-decoration-thickness: 2px; text-underline-offset: 3px; }
+  }
+  :where([role="tab"][aria-selected="true"],button[aria-pressed="true"],a[aria-current="page"]) { text-decoration: underline; text-underline-offset: 4px; }
+}

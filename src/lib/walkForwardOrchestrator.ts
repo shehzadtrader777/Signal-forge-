@@ -1,4 +1,5 @@
 import { canonicalStringify, sha256Hex } from './bindingLayer';
+import { scoreResearchCandidate } from './strategyPromotionGate';
 import {
   executeBacktestThroughTripwire,
   type HistoricalSignalRecord,
@@ -598,14 +599,8 @@ export function optimizeSignalParamsPure(params: {
       signalParams: candidate,
       riskConstants,
     });
-    // Deterministic objective balancing expectancy, trade sample density, and drawdown penalty
-    const score = roundVal(
-      summary.expectancyR * 10 +
-        summary.netReturnPct * 0.25 -
-        summary.maxDrawdownPct * 0.35 +
-        Math.min(summary.trades, 12) * 0.1,
-      4
-    );
+    // Only in-sample measured net performance; shrink sparse samples and penalize drawdown.
+    const score = scoreResearchCandidate(summary);
     evals.push({
       signalParams: candidate,
       score,

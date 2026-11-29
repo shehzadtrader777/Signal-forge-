@@ -24,3 +24,16 @@
 @media(max-width:1050px){.neo-workspace-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:520px){.neo-workspace-grid{grid-template-columns:1fr 1fr;gap:10px}.neo-workspace-tile{padding:13px}.neo-workspace-controls{width:100%}.neo-workspace-head{margin-bottom:19px}}
 @media(max-width:360px){.neo-workspace-grid{grid-template-columns:1fr}}
+
+/* Mobile review: a single real link covers each navigational tile, never the arrange buttons. */
+.neo-workspace-tile{position:relative;border:1px solid transparent;transition:transform 160ms ease,border-color 160ms ease,box-shadow 160ms ease}
+.neo-workspace-tile[data-interactive="true"]{cursor:pointer}
+.neo-workspace-link::after{content:"";position:absolute;inset:0;border-radius:inherit}
+.neo-workspace-tile:focus-within,.neo-workspace-tile[data-interactive="true"]:active{border-color:var(--n-accent);box-shadow:0 0 0 2px var(--n-accent),0 7px 18px #0002}
+.neo-workspace-tile:focus-within .neo-workspace-link{text-decoration:underline}
+@media(hover:hover) and (pointer:fine){.neo-workspace-tile[data-interactive="true"]:hover{border-color:var(--n-accent);box-shadow:0 0 0 2px var(--n-accent),0 8px 20px #0002;transform:translateY(-3px)}.neo-workspace-tile:hover .neo-workspace-link{text-decoration:underline}}
+.neo-workspace-tile[data-interactive="true"]:active{transform:translateY(1px)}
+.neo-workspace-controls button,.neo-workspace-controls select,.neo-workspace-movers button,.neo-workspace-link{min-height:44px}
+.neo-workspace-link{align-items:center}
+.neo-workspace-tile p{font-size:12px}
+@media(prefers-reduced-motion:reduce){.neo-workspace-tile{transition:none}.neo-workspace-tile[data-interactive="true"]:is(:hover,:active){transform:none}}
