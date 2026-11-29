@@ -1,3 +1,4 @@
+import type { RecordedCloseReason } from './historyExitClassification';
 import {
   advanceMonotonicTrailingStop,
   deriveStructuralStop,
@@ -156,6 +157,8 @@ export interface SandboxPosition {
   peakFavorablePrice?: number;
   autonomousEntry?: boolean;
   entrySourceReason?: string;
+  recordedCloseReason?: RecordedCloseReason;
+  hedgeEntry?: boolean;
   takeProfits: [number, number, number];
   status:
     | 'OPEN'

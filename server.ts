@@ -1,3 +1,4 @@
+import { classifyStopLevel, type RecordedCloseReason } from './src/lib/historyExitClassification';
 import { PublicSpotResearchStream } from './src/lib/publicSpotResearchStreamServer';
 import { ScopedDemoAccountRegistry } from './src/lib/scopedDemoAccountRegistryServer';
 import { preflightAccountSelection } from './src/lib/scopedExchangeAccount';
@@ -5715,16 +5716,20 @@ async function startServer() {
 
       let exitStatus: SandboxPosition['status'] | null = null;
       let exitReason = '';
+      let recordedCloseReason: RecordedCloseReason | undefined;
       if (reversed) {
         exitStatus = 'CLOSED_REVERSAL';
+        recordedCloseReason = 'REVERSAL';
         exitReason = `Structural trend reversal confirmed @ $${livePrice} — closing active ${pos.marketType ?? 'SPOT'} leg`;
       } else if (hitTp5x || (hitStop && trail.activated)) {
         exitStatus = 'CLOSED_TP';
+        recordedCloseReason = hitTp5x ? 'TP' : classifyStopLevel(pos.direction,pos.entryPrice,pos.initialStopLoss,pos.trailingStopLoss) ?? undefined;
         exitReason = hitTp5x
           ? `Min 1:5 (${rlTuningState.atrTrailingTpMultiplier}x ATR) Trailing Take-Profit ($${pos.trailingTakeProfit5xAtr}) reached @ $${livePrice}`
           : `ATR Trailing Profit-Lock stop ($${pos.trailingStopLoss}) triggered @ $${livePrice}`;
       } else if (hitStop) {
         exitStatus = 'CLOSED_TRAIL_SL';
+        recordedCloseReason = classifyStopLevel(pos.direction,pos.entryPrice,pos.initialStopLoss,pos.trailingStopLoss) ?? undefined;
         exitReason = `2.0% Max Risk Cap protective stop ($${pos.trailingStopLoss}) triggered @ $${livePrice}`;
       }
 
@@ -5736,6 +5741,7 @@ async function startServer() {
         });
         crossWalletBalanceUsd = settlement.updatedWalletBalanceUsd;
         pos.status = exitStatus;
+        pos.recordedCloseReason = recordedCloseReason;
         pos.pnlUsd = settlement.netRealizedPnlUsd;
         pos.pnlPercent = settlement.pnlPercent;
         pos.roePercent = settlement.roePercent;
@@ -5819,6 +5825,7 @@ async function startServer() {
             });
             crossWalletBalanceUsd = settlement.updatedWalletBalanceUsd;
             hedgePos.status = 'CLOSED_REVERSAL';
+            hedgePos.recordedCloseReason = 'REVERSAL';
             hedgePos.pnlUsd = settlement.netRealizedPnlUsd;
             hedgePos.pnlPercent = settlement.pnlPercent;
             hedgePos.roePercent = settlement.roePercent;
@@ -5905,6 +5912,7 @@ async function startServer() {
           skepticVerdict: 'APPROVED',
           autonomousEntry: true,
           entrySourceReason: `Sentinel ${trade.action}: ${trade.reason}`,
+          hedgeEntry: trade.action === 'PREEMPTIVE_HEDGE_SHORT',
           openedAt: new Date().toISOString(),
         };
 
@@ -13133,6 +13141,7 @@ async function startServer() {
 
     crossWalletBalanceUsd = settlement.updatedWalletBalanceUsd;
     pos.status = 'CLOSED_MANUAL';
+    pos.recordedCloseReason = 'MANUAL';
     pos.pnlUsd = settlement.netRealizedPnlUsd;
     pos.pnlPercent = settlement.pnlPercent;
     pos.roePercent = settlement.roePercent;

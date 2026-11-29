@@ -1,3 +1,4 @@
+import { classifyPositionHistory, classifyPinnedHistory, classifyBacktestHistory, type HistoryExitReason } from './historyExitClassification';
 import {
   getGlobalPastSignalsHistory,
   runBacktestSimulation,
@@ -42,6 +43,10 @@ export interface UnifiedSignalAuditRecord {
   skepticVerdict?: string;
   retestStatus?: string;
   snapshotPoints?: number[];
+  exitReason?: HistoryExitReason;
+  hedge?: boolean;
+  exitDetail?: string;
+  highestTpHit?: 0 | 1 | 2 | 3;
 }
 
 export interface SignalHistoryFilterConfig {
@@ -50,6 +55,8 @@ export interface SignalHistoryFilterConfig {
   status: 'ALL' | SignalHistoryOutcome;
   direction: 'ALL' | 'BUY' | 'SELL';
   minConfidence: number;
+  exitFilter?: 'ALL' | HistoryExitReason;
+  featureFilter?: 'ALL' | 'HEDGE' | 'TP1' | 'TP2' | 'TP3';
 }
 
 export const DEFAULT_SIGNAL_HISTORY_FILTERS: SignalHistoryFilterConfig = {
@@ -58,6 +65,8 @@ export const DEFAULT_SIGNAL_HISTORY_FILTERS: SignalHistoryFilterConfig = {
   status: 'ALL',
   direction: 'ALL',
   minConfidence: 0,
+  exitFilter: 'ALL',
+  featureFilter: 'ALL',
 };
 
 export interface HistoryPerformanceSummary {
@@ -132,6 +141,8 @@ function fromBacktestRecord(rec: HistoricalSignalRecord): UnifiedSignalAuditReco
     pnlPercent: rec.profitPercent,
     retestStatus: rec.retestStatus,
     snapshotPoints: rec.snapshotPoints,
+    exitReason: classifyBacktestHistory(rec.exitReason),
+    hedge: false,
   };
 }
 
@@ -228,7 +239,8 @@ export function buildUnifiedSignalHistory(input: {
       pnlPercent: pnlPct,
       pnlUsd,
       skepticVerdict: pos.skepticVerdict,
-      retestStatus: `ATR Trail SL · ${pos.status.replace('CLOSED_', '')}`,
+      retestStatus: pos.status.replace('CLOSED_', ''),
+      ...classifyPositionHistory(pos),
     });
   }
 
@@ -273,6 +285,9 @@ export function buildUnifiedSignalHistory(input: {
       pnlR: Number(rMult.toFixed(2)),
       pnlPercent: pct,
       retestStatus: `${pin.status} · ${sig.indicators.pattern}`,
+      exitReason: classifyPinnedHistory(pin),
+      highestTpHit: pin.highestTpHit,
+      hedge: false,
     });
   }
 
@@ -311,6 +326,15 @@ export function buildUnifiedSignalHistory(input: {
   });
 }
 
+export function historyExitReason(record: UnifiedSignalAuditRecord): HistoryExitReason {
+  return record.status === 'ACTIVE' ? 'ACTIVE' : record.exitReason && record.exitReason !== 'ACTIVE' ? record.exitReason : 'OTHER';
+}
+export function matchesHistoryFeature(record: UnifiedSignalAuditRecord, feature: NonNullable<SignalHistoryFilterConfig['featureFilter']>): boolean {
+  if(feature==='ALL')return true;
+  if(feature==='HEDGE')return record.hedge===true;
+  return (record.highestTpHit ?? 0) >= (feature==='TP1'?1:feature==='TP2'?2:3);
+}
+
 export function filterSignalHistory(
   records: UnifiedSignalAuditRecord[],
   filters: SignalHistoryFilterConfig
@@ -320,6 +344,8 @@ export function filterSignalHistory(
     if (rec.confidence < filters.minConfidence) return false;
     if (filters.direction !== 'ALL' && rec.direction !== filters.direction) return false;
     if (filters.status !== 'ALL' && rec.status !== filters.status) return false;
+    if (filters.exitFilter && filters.exitFilter !== 'ALL' && historyExitReason(rec) !== filters.exitFilter) return false;
+    if (filters.featureFilter && filters.featureFilter !== 'ALL' && !matchesHistoryFeature(rec, filters.featureFilter)) return false;
 
     if (filters.originGroup === 'LIVE_ONLY') {
       if (rec.origin !== 'EXECUTED_ORDER' && rec.origin !== 'LIVE_PINNED') return false;
@@ -546,6 +572,10 @@ export function signalHistoryToCsv(records: UnifiedSignalAuditRecord[]): string 
     'Outcome',
     'NetR',
     'ProfitPercent',
+    'ExitReason',
+    'Hedge',
+    'HighestRecordedTP',
+    'RecordOrigin',
   ].join(',');
 
   const lines = records.map((r) =>
@@ -565,6 +595,10 @@ export function signalHistoryToCsv(records: UnifiedSignalAuditRecord[]): string 
       r.status,
       r.pnlR,
       r.pnlPercent,
+      historyExitReason(r),
+      r.hedge === true ? 'YES' : 'NOT_RECORDED',
+      r.highestTpHit ?? '',
+      r.origin,
     ].join(',')
   );
 

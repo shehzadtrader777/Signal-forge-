@@ -1,3 +1,4 @@
+import { HISTORY_EXIT_LABELS } from '../lib/historyExitClassification';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Activity,
@@ -25,6 +26,8 @@ import {
   computeStrategyAttribution,
   computeSymbolAttribution,
   filterSignalHistory,
+  historyExitReason,
+  matchesHistoryFeature,
   signalHistoryToCsv,
   type SignalHistoryFilterConfig,
   type SignalHistoryOutcome,
@@ -142,6 +145,8 @@ export function SignalHistory() {
     [allRecords, filters]
   );
 
+  const exitCountsBase = useMemo(() => filterSignalHistory(allRecords,{...filters,exitFilter:'ALL'}),[allRecords,filters]);
+  const featureCountsBase = useMemo(() => filterSignalHistory(allRecords,{...filters,featureFilter:'ALL'}),[allRecords,filters]);
   const metrics = useMemo(
     () => computeHistoryPerformanceMetrics(filteredRecords),
     [filteredRecords]
@@ -164,7 +169,8 @@ export function SignalHistory() {
     filters.originGroup === 'ALL' &&
     filters.status === 'ALL' &&
     filters.direction === 'ALL' &&
-    filters.minConfidence === 0;
+    filters.minConfidence === 0 &&
+    (filters.exitFilter ?? 'ALL') === 'ALL' && (filters.featureFilter ?? 'ALL') === 'ALL';
 
   const handleExportCsv = () => {
     const csv = signalHistoryToCsv(filteredRecords);
@@ -486,6 +492,24 @@ export function SignalHistory() {
           )}
         </div>
 
+        <div className="space-y-2" aria-label="Trade result quick filters">
+          <p className="text-[11px] text-slate-400">Exit reason · counts within other active filters. Executed positions and tracked signals are distinct audit records, not a single trade count.</p>
+          <div className="flex flex-wrap gap-2" role="group" aria-label="Exit reason">
+            {(['ALL','ACTIVE','TP','SL','TRAIL_SL','BREAK_EVEN','MANUAL','REVERSAL','EMERGENCY','OTHER'] as const).map(reason=>{
+              const selected=(filters.exitFilter??'ALL')===reason;
+              const count=reason==='ALL'?exitCountsBase.length:exitCountsBase.filter(row=>historyExitReason(row)===reason).length;
+              return <button key={reason} type="button" aria-pressed={selected} data-testid={`history-exit-${reason}`} onClick={()=>setFilters(prev=>({...prev,exitFilter:reason}))} className={`rounded-lg border px-3 py-2 text-xs font-semibold ${selected?'border-blue-400 bg-blue-500/15 text-white':'border-slate-700 text-slate-300'}`}>{reason==='ALL'?'All records':HISTORY_EXIT_LABELS[reason]} <span className="font-mono">({count})</span></button>;
+            })}
+          </div>
+          <div className="flex flex-wrap gap-2" role="group" aria-label="Recorded feature and TP milestone">
+            {(['ALL','HEDGE','TP1','TP2','TP3'] as const).map(feature=>{
+              const selected=(filters.featureFilter??'ALL')===feature;
+              const count=featureCountsBase.filter(row=>matchesHistoryFeature(row,feature)).length;
+              return <button key={feature} type="button" aria-pressed={selected} data-testid={`history-feature-${feature}`} onClick={()=>setFilters(prev=>({...prev,featureFilter:feature}))} className={`rounded-md border px-2.5 py-1.5 text-xs ${selected?'border-blue-400 text-white':'border-slate-700 text-slate-400'}`}>{feature==='ALL'?'All features':feature==='HEDGE'?'Hedge':feature+' reached'} ({count})</button>;
+            })}
+          </div>
+          <p className="text-[10px] text-slate-400">Hedge can overlap any exit. TP milestones are cumulative where recorded; TP1 / TP2 can remain active. Older ambiguous exit reasons are unclassified.</p>
+        </div>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5 text-xs">
           <div>
             <label htmlFor="history-search" className="block text-[11px] text-slate-400 mb-1">
@@ -655,6 +679,7 @@ export function SignalHistory() {
                   <th className="px-3 py-2.5 font-medium text-right whitespace-nowrap">
                     Outcome · P&amp;L
                   </th>
+                  <th className="px-3 py-2.5 font-medium whitespace-nowrap">Exit reason / features</th>
                   <th className="px-3 py-2.5 font-medium whitespace-nowrap">Audit ID / Status</th>
                   <th className="px-4 py-2.5 font-medium text-right whitespace-nowrap">Inspect</th>
                 </tr>
@@ -732,6 +757,12 @@ export function SignalHistory() {
                             ? ` (${row.pnlUsd >= 0 ? '+' : ''}$${row.pnlUsd.toFixed(2)})`
                             : ''}
                         </div>
+                      </td>
+                      <td className="px-3 py-3 font-sans text-xs">
+                        <div className="font-semibold text-slate-200">{HISTORY_EXIT_LABELS[historyExitReason(row)]}</div>
+                        {row.hedge===true&&<div className="text-[10px] text-cyan-300">Hedge</div>}
+                        {row.highestTpHit!==undefined&&row.highestTpHit>0&&<div className="text-[10px] text-slate-400">TP{row.highestTpHit} reached</div>}
+                        {row.exitDetail&&<div className="max-w-[180px] text-[10px] text-slate-400">{row.exitDetail}</div>}
                       </td>
                       <td className="px-3 py-3 font-sans text-xs">
                         <div className="max-w-[180px] truncate font-mono text-slate-200" title={row.id}>{row.id}</div>
