@@ -6539,20 +6539,23 @@ async function startServer() {
     });
   };
 
-  app.get('/api/portfolio/state', (_req, res) => {
+  app.get('/api/portfolio/state', requireOperatorAuth, requireMasterControlOwner, (_req, res) => {
+    res.setHeader('Cache-Control','no-store');
     const evaluation = evaluateCurrentServerPortfolio();
     res.json({
       ok: true,
       holdings: portfolioHoldings,
       stablecoinReserveUsd: portfolioReserveUsd,
       config: portfolioConfig,
+      personalPortfolio: false,
+      settlementVerified: false,
       lastRebalanceAt: portfolioLastRebalanceAt,
       history: portfolioRebalanceHistory,
       evaluation,
     });
   });
 
-  app.post('/api/portfolio/config', requireOperatorAuth, standardWriteRateLimit, requirePremiumSubscription('EXECUTION'), (req, res) => {
+  app.post('/api/portfolio/config', requireOperatorAuth, requireMasterControlOwner, standardWriteRateLimit, requirePremiumSubscription('EXECUTION'), (req, res) => {
     portfolioConfig = normalizeRebalanceConfig(req.body || {}, portfolioConfig);
     const evaluation = evaluateCurrentServerPortfolio();
     res.json({
@@ -6562,7 +6565,7 @@ async function startServer() {
     });
   });
 
-  app.post('/api/portfolio/holdings', requireOperatorAuth, standardWriteRateLimit, requirePremiumSubscription('EXECUTION'), (req, res) => {
+  app.post('/api/portfolio/holdings', requireOperatorAuth, requireMasterControlOwner, standardWriteRateLimit, requirePremiumSubscription('EXECUTION'), (req, res) => {
     const symbol = String(req.body?.symbol || '').toUpperCase();
     if (symbol === 'USDT') {
       portfolioReserveUsd = Math.max(0, safeFiniteNumber(req.body?.reserveUsd, portfolioReserveUsd));
@@ -6587,7 +6590,7 @@ async function startServer() {
     });
   });
 
-  app.post('/api/portfolio/rebalance', requireOperatorAuth, standardWriteRateLimit, requirePremiumSubscription('EXECUTION'), (_req, res) => {
+  app.post('/api/portfolio/rebalance', requireOperatorAuth, requireMasterControlOwner, standardWriteRateLimit, requirePremiumSubscription('EXECUTION'), (_req, res) => {
     const evaluationBefore = evaluateCurrentServerPortfolio();
     const exec = executePortfolioRebalance({
       holdings: portfolioHoldings,
@@ -6611,7 +6614,7 @@ async function startServer() {
     });
   });
 
-  app.post('/api/portfolio/reset', requireOperatorAuth, standardWriteRateLimit, requirePremiumSubscription('EXECUTION'), (_req, res) => {
+  app.post('/api/portfolio/reset', requireOperatorAuth, requireMasterControlOwner, standardWriteRateLimit, requirePremiumSubscription('EXECUTION'), (_req, res) => {
     portfolioHoldings = DEFAULT_PORTFOLIO_SEEDS.map((h) => ({ ...h }));
     portfolioReserveUsd = DEFAULT_STABLECOIN_RESERVE_USD;
     portfolioConfig = { ...DEFAULT_REBALANCE_CONFIG };
