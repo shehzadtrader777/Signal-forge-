@@ -1,0 +1,34 @@
+# Signal Forge — Product and integration review (29 November 2026)
+
+Status: DRAFT / NOT FOR PRODUCTION. Existing reconciliation branch is the base. No live trading, deployment, real orders, subscription activation, secret uploads or original AI Studio overwrite are authorized by this document.
+
+## UX and plans
+- Pricing preview: rounded floating card rail, accessible previous/next controls, touch scrolling, reduced-motion support, shared Forge dark/light palette. Existing categories and pricing-pending disclaimers remain intact. Monthly/yearly billing selector and actual price/credit/entitlement matrix remain pending commercial approval; no checkout or fictitious prices.
+- Candidate entitlement matrix (not approved): entry plan limited qualified signals; higher plans more qualified signals, backtesting and research tools, subject to server-enforced quotas and verified features. Never claim returns or exclusive signal accuracy without evidence.
+- Hero: replace only the laptop's existing emblem in public/signal-forge-sentinel.webp with the approved Forge brand mark; preserve original illustration, lighting, pose, composition. Obtain the reviewed replacement asset and verify visual diff; do not overlay a guessed logo.
+- Sidebar: explicit Demo/Testnet and Live choices for the current two-state server. Keep Paper as a separate target, not a falsely operational button. Autonomous/Supervised is independent from execution environment.
+- Every UI displays server-confirmed current mode and account. Switching down must not imply positions were closed. Existing security challenge remains; do not bypass OTP or change live flags.
+
+## Account and execution integration
+Target: PAPER (internal simulator, no exchange keys), DEMO (supported exchange sandbox with distinct keys), LIVE (production, locked). Exchange selection precedes account selection; only accounts authorized to the authenticated user and matching the environment may be selected. Never use a production endpoint or live credentials as sandbox fallback. Account selection is a server-authorized operation, not a local preference.
+Maintain exchange/market capabilities separately: spot, futures, sandbox availability, supported order types, permission scopes. Existing candidate exchanges: Binance, Bybit, OKX, Kraken. Verify current official API documentation and availability per market/jurisdiction before implementing.
+Store account identity and credentials in an authenticated server-side encrypted vault; no withdrawal permissions, credentials in browser, logs, public repo, or shared demo/live key. Require explicit account scope, risk checks, current challenge, independent release gate, emergency halt, idempotency and audit trail for any live authorization. Preserve existing hard locks. Reconcile open live orders on mode exit; never silently transfer positions or ledgers.
+
+## Provider roadmap
+Inventory the existing marketData, smartMarketDataRouter, trustedMarketSourceArbiter, wsDataEngine, liveFeedValidator, and exchange router before adding adapters. Potential sources (not procurement approvals, no verified connections):
+- Direct exchange market-data WebSockets and REST snapshots for trades, candles, order books, and tickers; separate private authenticated streams for sandbox account events.
+- Aggregated market metadata and cross-venue verification: evaluate CoinGecko and CoinMarketCap coverage, data licensing, attribution, quotas and available transports.
+- Derivatives funding, open interest, liquidation and volume evidence: evaluate direct exchange sources and licensed aggregators; verify per-exchange semantics.
+- On-chain/large transfer analytics and news/calendar feeds: evaluate only when required, licensed and validated; no execution authority.
+- Inbound webhooks (e.g. alert platform) only when supported by sender: authenticated request, signed payload where available, timestamp/replay checks, schema validation, deduplication and rate limits; quarantine untrusted events. Webhooks are notifications, never an authorization bypass.
+- Outbound alerts: opt-in delivery, redacted payloads, retry/backoff, deduplication, no secrets. Separate notifications from order execution.
+Each adapter has explicit disabled/unconfigured/healthy/degraded/stale states; heartbeat, reconnect with jitter, snapshot resync, sequence-gap handling, normalized instrument and UTC timestamps, provenance, freshness thresholds, bounded queues, rate limits and circuit breakers. Do not fabricate unavailable data; if verification fails, block execution eligibility and label signals.
+Implement adapters incrementally using mock fixtures and official sandbox endpoints. Paid provider contracts, keys, access limits and official API docs remain dependencies; do not claim paid feed connectivity until validated.
+
+## Release gates
+1. Verify existing branch head and review pending PRs.
+2. Review design diff, responsive/keyboard/mobile/contrast and reduced-motion behavior; review logo replacement asset.
+3. Complete three-mode account-scoped server routing and immutable ledger; integration tests prove cross-account and cross-mode denial, switch-down behavior, fail-closed behavior.
+4. Provider adapters: contract fixtures, stale/sequence gap, reconnect, duplicate/replay, rate-limit and timeout tests, independently verify feeds.
+5. Firebase/OTP: verify authenticated user mapping, verified sender domain, server-only Resend configuration, challenge expiration and delivery; never expose keys or bypass OTP.
+6. Run Application/React, Python, Rust, security/secret scan, Docker and Firebase emulator checks on exact commit. Obtain review and explicit release approval before merge/staging sync. Keep production and LIVE disabled.
