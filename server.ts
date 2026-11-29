@@ -6305,14 +6305,15 @@ async function startServer() {
   });
 
   // RL Performance Auto-Tuning Endpoints
-  app.get('/api/autonomous/tune', (_req, res) => {
+  app.get('/api/autonomous/tune', requireOperatorAuth, requireMasterControlOwner, (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
     res.json({
       ok: true,
       tuning: rlTuningState,
     });
   });
 
-  app.post('/api/autonomous/tune', requireOperatorAuth, standardWriteRateLimit, requirePremiumSubscription('AGENT_OVERRIDE'), (req, res) => {
+  app.post('/api/autonomous/tune', requireOperatorAuth, requireMasterControlOwner, standardWriteRateLimit, requirePremiumSubscription('AGENT_OVERRIDE'), (req, res) => {
     if (typeof req.body?.enabled === 'boolean') {
       rlTuningState.enabled = req.body.enabled;
     }
@@ -6331,7 +6332,8 @@ async function startServer() {
   });
 
   // Autonomous Emergency Flash-Crash Stablecoin Liquidation Endpoints
-  app.get('/api/autonomous/liquidation-state', (_req, res) => {
+  app.get('/api/autonomous/liquidation-state', requireOperatorAuth, requireMasterControlOwner, (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
     emergencyLiquidationState.totalStablecoinReserveUsd = Number(crossWalletBalanceUsd.toFixed(2));
     res.json({
       ok: true,
@@ -6339,7 +6341,7 @@ async function startServer() {
     });
   });
 
-  app.post('/api/autonomous/emergency-liquidate', requireOperatorAuth, standardWriteRateLimit, requirePremiumSubscription('EXECUTION'), (req, res) =>
+  app.post('/api/autonomous/emergency-liquidate', requireOperatorAuth, requireMasterControlOwner, standardWriteRateLimit, requirePremiumSubscription('EXECUTION'), (req, res) =>
     executionMutex.runExclusive(() => {
     const stablecoinAsset = req.body?.stablecoinAsset === 'USDC' ? 'USDC' : 'USDT';
     const triggerReason = String(
@@ -6400,7 +6402,8 @@ async function startServer() {
   );
 
   // Multi-Exchange Arbitrage Endpoints
-  app.get('/api/arbitrage/status', (_req, res) => {
+  app.get('/api/arbitrage/status', requireOperatorAuth, requireMasterControlOwner, (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
     arbitrageOpportunitiesCache = scanCrossExchangeArbitrage(multiExchangeDepthCache);
     res.json({
       ok: true,
@@ -6410,7 +6413,7 @@ async function startServer() {
     });
   });
 
-  app.post('/api/arbitrage/execute', requireOperatorAuth, standardWriteRateLimit, requirePremiumSubscription('EXECUTION'), (req, res) =>
+  app.post('/api/arbitrage/execute', requireOperatorAuth, requireMasterControlOwner, standardWriteRateLimit, requirePremiumSubscription('EXECUTION'), (req, res) =>
     executionMutex.runExclusive(() => {
     if (!enforceMaintenanceOrderGate(res, { kind: 'NEW_ENTRY', source: 'ARBITRAGE' })) return;
     reconcileServerForgeCapital();
@@ -6490,7 +6493,8 @@ async function startServer() {
   );
 
   // Institutional Social Copy Trading Endpoints
-  app.get('/api/copy-trading/status', (_req, res) => {
+  app.get('/api/copy-trading/status', requireOperatorAuth, requireMasterControlOwner, (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
     res.json({
       ok: true,
       accounts: institutionalCopyAccounts,
@@ -7119,7 +7123,8 @@ async function startServer() {
     });
   });
 
-  app.get('/api/forge-capital/state', (_req, res) => {
+  app.get('/api/forge-capital/state', requireOperatorAuth, requireMasterControlOwner, (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
     try {
       const state = reconcileServerForgeCapital();
       return res.json({ ok: true, state });
@@ -7138,7 +7143,7 @@ async function startServer() {
     }
   });
 
-  app.post('/api/forge-capital/config', requireOperatorAuth, standardWriteRateLimit, requirePremiumSubscription('EXECUTION'), (req, res) => {
+  app.post('/api/forge-capital/config', requireOperatorAuth, requireMasterControlOwner, standardWriteRateLimit, requirePremiumSubscription('EXECUTION'), (req, res) => {
     try {
       const body = req.body && typeof req.body === 'object' ? req.body : {};
       const sanitizedModuleLimits: Partial<Record<ForgeModuleId, number>> = {};
@@ -7176,7 +7181,7 @@ async function startServer() {
     }
   });
 
-  app.post('/api/forge-capital/reconcile', requireOperatorAuth, standardWriteRateLimit, requirePremiumSubscription('EXECUTION'), (req, res) => {
+  app.post('/api/forge-capital/reconcile', requireOperatorAuth, requireMasterControlOwner, standardWriteRateLimit, requirePremiumSubscription('EXECUTION'), (req, res) => {
     try {
       const rawBaseline = req.body?.submittedBaselineEquityUsd;
       const parsedBaseline = rawBaseline !== undefined ? Number(rawBaseline) : undefined;
@@ -7201,7 +7206,7 @@ async function startServer() {
     }
   });
 
-  app.post('/api/forge-capital/module-status', requireOperatorAuth, standardWriteRateLimit, requirePremiumSubscription('AGENT_OVERRIDE'), (req, res) => {
+  app.post('/api/forge-capital/module-status', requireOperatorAuth, requireMasterControlOwner, standardWriteRateLimit, requirePremiumSubscription('AGENT_OVERRIDE'), (req, res) => {
     try {
       const rawModuleId = req.body?.moduleId;
       if (!isForgeModuleId(rawModuleId)) {
@@ -7261,7 +7266,7 @@ async function startServer() {
     }
   });
 
-  app.post('/api/forge-capital/failsafe/challenge', requireOperatorAuth, failsafeRateLimit, requirePremiumSubscription('EXECUTION'), async (_req, res) => {
+  app.post('/api/forge-capital/failsafe/challenge', requireOperatorAuth, requireMasterControlOwner, failsafeRateLimit, requirePremiumSubscription('EXECUTION'), async (_req, res) => {
     try {
       if (!forgeCapitalState.failSafe.engaged || !forgeCapitalState.failSafe.immutableSealId) {
         return res.status(409).json({
@@ -7320,7 +7325,7 @@ async function startServer() {
     }
   });
 
-  app.post('/api/forge-capital/failsafe/recover', requireOperatorAuth, failsafeRateLimit, requirePremiumSubscription('EXECUTION'), (req, res) => {
+  app.post('/api/forge-capital/failsafe/recover', requireOperatorAuth, requireMasterControlOwner, failsafeRateLimit, requirePremiumSubscription('EXECUTION'), (req, res) => {
     try {
       const confirmationCode = String(req.body?.confirmationCode || '').trim();
       const operatorReason = String(req.body?.operatorReason || '').trim();
@@ -7389,7 +7394,7 @@ async function startServer() {
     }
   });
 
-  app.post('/api/forge-capital/api-error', requireOperatorAuth, standardWriteRateLimit, requirePremiumSubscription('TELEMETRY'), (req, res) => {
+  app.post('/api/forge-capital/api-error', requireOperatorAuth, requireMasterControlOwner, standardWriteRateLimit, requirePremiumSubscription('TELEMETRY'), (req, res) => {
     try {
       const market =
         req.body?.market === 'USD_M_FUTURES'
@@ -7418,7 +7423,7 @@ async function startServer() {
     }
   });
 
-  app.post('/api/forge-capital/route', requireOperatorAuth, standardWriteRateLimit, requirePremiumSubscription('EXECUTION'), (req, res) =>
+  app.post('/api/forge-capital/route', requireOperatorAuth, requireMasterControlOwner, standardWriteRateLimit, requirePremiumSubscription('EXECUTION'), (req, res) =>
     executionMutex.runExclusive(async () => {
     if (!enforceMaintenanceOrderGate(res, { kind: 'NEW_ENTRY', source: 'AI_SIGNAL' })) return;
     try {
@@ -7643,7 +7648,7 @@ async function startServer() {
     })
   );
 
-  app.post('/api/copy-trading/toggle', requireOperatorAuth, standardWriteRateLimit, requirePremiumSubscription('EXECUTION'), (req, res) => {
+  app.post('/api/copy-trading/toggle', requireOperatorAuth, requireMasterControlOwner, standardWriteRateLimit, requirePremiumSubscription('EXECUTION'), (req, res) => {
     const accountId = String(req.body?.accountId || '');
     const acc = institutionalCopyAccounts.find((a) => a.id === accountId);
     if (!acc) {
@@ -7654,7 +7659,7 @@ async function startServer() {
     res.json({ ok: true, account: acc, accounts: institutionalCopyAccounts });
   });
 
-  app.post('/api/copy-trading/mirror', requireOperatorAuth, standardWriteRateLimit, requirePremiumSubscription('EXECUTION'), (req, res) =>
+  app.post('/api/copy-trading/mirror', requireOperatorAuth, requireMasterControlOwner, standardWriteRateLimit, requirePremiumSubscription('EXECUTION'), (req, res) =>
     executionMutex.runExclusive(() => {
     if (!enforceMaintenanceOrderGate(res, { kind: 'NEW_ENTRY', source: 'COPY_TRADING' })) return;
     reconcileServerForgeCapital();
@@ -7863,7 +7868,8 @@ async function startServer() {
     });
   });
 
-  app.get('/api/autonomous/state', (_req, res) => {
+  app.get('/api/autonomous/state', requireOperatorAuth, requireMasterControlOwner, (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
     const openPositions = sandboxPositions.filter((p) => p.status === 'OPEN');
     res.json({
       ok: true,
@@ -7883,7 +7889,7 @@ async function startServer() {
     });
   });
 
-  app.post('/api/autonomous/toggle', requireOperatorAuth, standardWriteRateLimit, requirePremiumSubscription('AGENT_OVERRIDE'), async (req, res) => {
+  app.post('/api/autonomous/toggle', requireOperatorAuth, requireMasterControlOwner, standardWriteRateLimit, requirePremiumSubscription('AGENT_OVERRIDE'), async (req, res) => {
     const principal =
       (req as express.Request & { subscriberPrincipal?: SubscriptionPrincipal }).subscriberPrincipal ??
       UNAUTHENTICATED_PRINCIPAL;
@@ -7906,7 +7912,7 @@ async function startServer() {
     });
   });
 
-  app.post('/api/autonomous/tick', requireOperatorAuth, standardWriteRateLimit, requirePremiumSubscription('AGENT_OVERRIDE'), async (_req, res) => {
+  app.post('/api/autonomous/tick', requireOperatorAuth, requireMasterControlOwner, standardWriteRateLimit, requirePremiumSubscription('AGENT_OVERRIDE'), async (_req, res) => {
     if (!enforceMaintenanceOrderGate(res, { kind: 'NEW_ENTRY', source: 'AUTONOMOUS' })) return;
     if (!appLiveEnabled) {
       return res.status(409).json({
@@ -10065,7 +10071,8 @@ async function startServer() {
   });
 
   // Automated Daily, Weekly & Monthly Structured Reports + Email/Telegram Dispatch
-  app.get('/api/reports/auto', (_req, res) => {
+  app.get('/api/reports/auto', requireOperatorAuth, requireMasterControlOwner, (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
     const reports = (['DAILY', 'WEEKLY', 'MONTHLY'] as const).map((period) => {
       const fresh = buildStructuredReport(period);
       structuredReportsCache[period] = fresh;
@@ -10078,7 +10085,7 @@ async function startServer() {
     });
   });
 
-  app.post('/api/reports/performance', requireOperatorAuth, standardWriteRateLimit, async (req, res) => {
+  app.post('/api/reports/performance', requireOperatorAuth, requireMasterControlOwner, standardWriteRateLimit, async (req, res) => {
     const rawPeriod = String(req.body?.period || 'DAILY').toUpperCase();
     const period: 'DAILY' | 'WEEKLY' | 'MONTHLY' =
       rawPeriod === 'WEEKLY' ? 'WEEKLY' : rawPeriod === 'MONTHLY' ? 'MONTHLY' : 'DAILY';
@@ -10803,7 +10810,7 @@ async function startServer() {
     });
   });
 
-  app.post('/api/step2/approve-execute', requireOperatorAuth, standardWriteRateLimit, (req, res) => {
+  app.post('/api/step2/approve-execute', requireOperatorAuth, requireMasterControlOwner, standardWriteRateLimit, (req, res) => {
     if (!enforceMaintenanceOrderGate(res, { kind: 'NEW_ENTRY', source: 'MANUAL' })) return;
     const body = req.body || {};
     const signalId = String(body.signalId || '').trim();

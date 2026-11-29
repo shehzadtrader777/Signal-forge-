@@ -49,6 +49,11 @@ assert execution_snapshot["personalLedger"] is False and execution_snapshot["set
 assert execution_snapshot["provenance"] == "SHARED_UNVERIFIED_EXECUTION_STATE"
 for route in ["/api/execution/order", "/api/execution/close", "/api/execution/settle-cross"]:
     check(route, 401, {}, authorized=False)
+for route in ["/api/autonomous/state","/api/autonomous/tune","/api/autonomous/liquidation-state","/api/arbitrage/status","/api/copy-trading/status","/api/reports/auto","/api/forge-capital/state"]:
+    check(route, 401, authorized=False)
+    check(route, 200, response_header=("Cache-Control", "no-store"))
+for route in ["/api/autonomous/tune","/api/autonomous/emergency-liquidate","/api/autonomous/toggle","/api/autonomous/tick","/api/arbitrage/execute","/api/copy-trading/toggle","/api/copy-trading/mirror","/api/reports/performance","/api/forge-capital/config","/api/forge-capital/reconcile","/api/forge-capital/module-status","/api/forge-capital/route","/api/forge-capital/api-error","/api/step2/approve-execute","/api/forge-capital/failsafe/challenge","/api/forge-capital/failsafe/recover"]:
+    check(route, 401, {}, authorized=False)
 check("/api/vault/state", 401, authorized=False)
 snapshot = check("/api/vault/state", 200, response_header=("Cache-Control", "no-store"))
 assert snapshot["provenance"] == "UNVERIFIED_RESEARCH_SIMULATION"

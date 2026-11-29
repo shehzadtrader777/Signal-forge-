@@ -1825,15 +1825,20 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, [emptyExecutionSnapshot]);
 
   const refreshAutoReports = useCallback(async () => {
+    const identity = executionIdentityRef.current;
+    if (!identity.uid) return;
+    const current = () => executionIdentityRef.current === identity;
     try {
-      const res = await fetch('/api/reports/auto');
-      if (!res.ok) return;
+      const res = await apiFetch('/api/reports/auto', {cache:'no-store'});
+      if (!current()) return;
+      if (!res.ok) { setAutoReports([]); return; }
       const data = await res.json();
+      if (!current()) return;
       if (Array.isArray(data.reports)) {
         setAutoReports(data.reports);
       }
     } catch {
-      // keep existing structured reports cleanly
+      if (current()) { setAutoReports([]); }
     }
   }, []);
 
@@ -1953,10 +1958,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   );
 
   const refreshAutonomousState = useCallback(async () => {
+    const identity = executionIdentityRef.current;
+    if (!identity.uid) return;
+    const current = () => executionIdentityRef.current === identity;
     try {
-      const res = await fetch('/api/autonomous/state');
-      if (!res.ok) return;
+      const res = await apiFetch('/api/autonomous/state', {cache:'no-store'});
+      if (!current()) return;
+      if (!res.ok) { setAutonomousState({enabled:false,lastTickAt:null,totalCycles:0,entriesExecuted:0,exitsExecuted:0,hedgesExecuted:0,reversalExitsExecuted:0,spotActiveCount:0,futuresActiveCount:0,maxStopLossCapPct:2.0,trailingTakeProfitAtrMultiplier:5.2,decisionsLog:[]}); return; }
       const data = await res.json();
+      if (!current()) return;
       if (data?.ok) {
         setAutonomousState({
           enabled: Boolean(data.enabled),
@@ -1974,61 +1984,81 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         });
       }
     } catch {
-      // keep existing autonomous state cleanly
+      if (current()) { setAutonomousState({enabled:false,lastTickAt:null,totalCycles:0,entriesExecuted:0,exitsExecuted:0,hedgesExecuted:0,reversalExitsExecuted:0,spotActiveCount:0,futuresActiveCount:0,maxStopLossCapPct:2.0,trailingTakeProfitAtrMultiplier:5.2,decisionsLog:[]}); }
     }
   }, []);
 
   const refreshRlTuning = useCallback(async () => {
+    const identity = executionIdentityRef.current;
+    if (!identity.uid) return;
+    const current = () => executionIdentityRef.current === identity;
     try {
-      const res = await fetch('/api/autonomous/tune');
-      if (!res.ok) return;
+      const res = await apiFetch('/api/autonomous/tune', {cache:'no-store'});
+      if (!current()) return;
+      if (!res.ok) { setRlTuning(INITIAL_RL_TUNING_STATE); return; }
       const data = await res.json();
+      if (!current()) return;
       if (data?.ok && data.tuning) {
         setRlTuning(data.tuning);
       }
     } catch {
-      // ignore transient error
+      if (current()) { setRlTuning(INITIAL_RL_TUNING_STATE); }
     }
   }, []);
 
   const refreshLiquidationState = useCallback(async () => {
+    const identity = executionIdentityRef.current;
+    if (!identity.uid) return;
+    const current = () => executionIdentityRef.current === identity;
     try {
-      const res = await fetch('/api/autonomous/liquidation-state');
-      if (!res.ok) return;
+      const res = await apiFetch('/api/autonomous/liquidation-state', {cache:'no-store'});
+      if (!current()) return;
+      if (!res.ok) { setEmergencyLiquidation({stablecoinReserveAsset:'USDT',totalStablecoinReserveUsd:0,liquidatedCount:0,totalConvertedUsd:0,lastEventAt:null,lastTriggerReason:null,history:[]}); return; }
       const data = await res.json();
+      if (!current()) return;
       if (data?.ok && data.liquidation) {
         setEmergencyLiquidation(data.liquidation);
       }
     } catch {
-      // ignore transient error
+      if (current()) { setEmergencyLiquidation({stablecoinReserveAsset:'USDT',totalStablecoinReserveUsd:0,liquidatedCount:0,totalConvertedUsd:0,lastEventAt:null,lastTriggerReason:null,history:[]}); }
     }
   }, []);
 
   const refreshArbitrageStatus = useCallback(async () => {
+    const identity = executionIdentityRef.current;
+    if (!identity.uid) return;
+    const current = () => executionIdentityRef.current === identity;
     try {
-      const res = await fetch('/api/arbitrage/status');
-      if (!res.ok) return;
+      const res = await apiFetch('/api/arbitrage/status', {cache:'no-store'});
+      if (!current()) return;
+      if (!res.ok) { setArbitrageOpportunities([]);setArbitrageExecutions([]); return; }
       const data = await res.json();
+      if (!current()) return;
       if (data?.ok) {
         if (Array.isArray(data.opportunities)) setArbitrageOpportunities(data.opportunities);
         if (Array.isArray(data.executions)) setArbitrageExecutions(data.executions);
       }
     } catch {
-      // ignore transient error
+      if (current()) { setArbitrageOpportunities([]);setArbitrageExecutions([]); }
     }
   }, []);
 
   const refreshCopyTradingStatus = useCallback(async () => {
+    const identity = executionIdentityRef.current;
+    if (!identity.uid) return;
+    const current = () => executionIdentityRef.current === identity;
     try {
-      const res = await fetch('/api/copy-trading/status');
-      if (!res.ok) return;
+      const res = await apiFetch('/api/copy-trading/status', {cache:'no-store'});
+      if (!current()) return;
+      if (!res.ok) { setCopyAccounts([]);setMirroredCopyHistory([]); return; }
       const data = await res.json();
+      if (!current()) return;
       if (data?.ok) {
         if (Array.isArray(data.accounts)) setCopyAccounts(data.accounts);
         if (Array.isArray(data.mirroredHistory)) setMirroredCopyHistory(data.mirroredHistory);
       }
     } catch {
-      // ignore transient error
+      if (current()) { setCopyAccounts([]);setMirroredCopyHistory([]); }
     }
   }, []);
 
@@ -4465,6 +4495,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         executionIdentityRef.current = {uid:nextUid,generation:executionIdentityRef.current.generation+1};
         executionRequestRef.current += 1;
         setExecutionState(emptyExecutionSnapshot());
+        setAutonomousState({enabled:false,lastTickAt:null,totalCycles:0,entriesExecuted:0,exitsExecuted:0,hedgesExecuted:0,reversalExitsExecuted:0,spotActiveCount:0,futuresActiveCount:0,maxStopLossCapPct:2.0,trailingTakeProfitAtrMultiplier:5.2,decisionsLog:[]});
+        setRlTuning(INITIAL_RL_TUNING_STATE);
+        setEmergencyLiquidation({stablecoinReserveAsset:'USDT',totalStablecoinReserveUsd:0,liquidatedCount:0,totalConvertedUsd:0,lastEventAt:null,lastTriggerReason:null,history:[]});
+        setArbitrageOpportunities([]);setArbitrageExecutions([]);
+        setCopyAccounts([]);setMirroredCopyHistory([]);
+        setAutoReports([]);
+        setForgeCapitalState(createInitialForgeCapitalHubState({initialEquityUsd:0,portfolioDrawdownLimitPct:12.5}));
       }
       setUser(u);
       setAuthReady(true);
@@ -4479,6 +4516,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   // Subscribe to Firestore Watchlist, Alerts & Persisted Workspace Control Matrix when verified user is signed in
   const verifiedUid = authReady && user && user.emailVerified ? user.uid : null;
+  useEffect(()=>{if(verifiedUid){void refreshAutonomousState();void refreshRlTuning();void refreshLiquidationState();void refreshArbitrageStatus();void refreshCopyTradingStatus();void refreshAutoReports();}},[verifiedUid,refreshAutonomousState,refreshRlTuning,refreshLiquidationState,refreshArbitrageStatus,refreshCopyTradingStatus,refreshAutoReports]);
   useEffect(() => {
     if (!verifiedUid) {
       setCloudWatchlist(null);
@@ -5470,21 +5508,26 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const refreshForgeCapitalState = useCallback(async () => {
+    const identity = executionIdentityRef.current;
+    if (!identity.uid) return;
+    const current = () => executionIdentityRef.current === identity;
     try {
-      const res = await fetch('/api/forge-capital/state');
-      if (!res.ok) return;
+      const res = await apiFetch('/api/forge-capital/state', {cache:'no-store'});
+      if (!current()) return;
+      if (!res.ok) { setForgeCapitalState(createInitialForgeCapitalHubState({initialEquityUsd:0,portfolioDrawdownLimitPct:12.5})); return; }
       const data = await res.json();
+      if (!current()) return;
       if (data?.state) {
         setForgeCapitalState(data.state as ForgeCapitalHubState);
       }
     } catch {
-      // keep current state cleanly
+      if (current()) { setForgeCapitalState(createInitialForgeCapitalHubState({initialEquityUsd:0,portfolioDrawdownLimitPct:12.5})); }
     }
   }, []);
 
   useEffect(() => {
-    refreshForgeCapitalState();
-  }, [refreshForgeCapitalState]);
+    if (verifiedUid) void refreshForgeCapitalState();
+  }, [refreshForgeCapitalState, verifiedUid]);
 
   // Ref-throttled mandatory real-time reconciliation binding live Spot/Futures prices + positions -> Forge Capital Hub
   useEffect(() => {
