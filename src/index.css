@@ -226,3 +226,14 @@
 .neo-page[data-neo-theme="light"] .forge-brand-mark{--brand-rim:#70675c;--brand-trace:#83592e}
 .neo-workspace .forge-brand-mark{--brand-surface:var(--n-surface);--brand-rim:var(--n-sub);--brand-ink:var(--n-text);--brand-trace:var(--n-accent)}
 @media(forced-colors:active){.forge-brand-mark{--brand-surface:Canvas!important;--brand-rim:CanvasText!important;--brand-ink:CanvasText!important;--brand-trace:Highlight!important}}
+
+/* One-shot brand intro; never run a permanent animation loop. */
+.forge-brand-mark .forge-metal-upper,.forge-brand-mark .forge-metal-lower{transition:transform 180ms ease;transform-box:fill-box;transform-origin:center}
+@media (hover:hover) and (prefers-reduced-motion:no-preference){.forge-brand-mark:hover .forge-metal-upper{transform:translateY(-2px)}.forge-brand-mark:hover .forge-metal-lower{transform:translateY(2px)}}
+@media (prefers-reduced-motion:no-preference){
+  .forge-brand-intro .forge-metal-upper{animation:forge-assemble-upper 650ms cubic-bezier(.2,.75,.3,1) both}
+  .forge-brand-intro .forge-metal-lower{animation:forge-assemble-lower 650ms cubic-bezier(.2,.75,.3,1) both}
+}
+@keyframes forge-assemble-upper{from{opacity:0;transform:translate(-9px,-8px)}to{opacity:1;transform:translate(0,0)}}
+@keyframes forge-assemble-lower{from{opacity:0;transform:translate(9px,8px)}to{opacity:1;transform:translate(0,0)}}
+@media(prefers-reduced-motion:reduce){.forge-brand-mark .forge-metal-upper,.forge-brand-mark .forge-metal-lower{animation:none!important;transition:none!important}}
