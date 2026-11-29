@@ -1,4 +1,5 @@
 import { ForgeBrandMark } from '../components/ForgeBrandMark';
+import { FooterSocialPreview } from '../components/FooterSocialAndContact';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Activity, ArrowUpRight, BarChart3, Blocks, ChartCandlestick, LockKeyhole, MoveRight, Palette, ShieldCheck, SlidersHorizontal, Sparkles, Wallet } from 'lucide-react';
@@ -19,7 +20,7 @@ export function PremiumLanding() {
     <div className="neo-page" data-neo-theme={theme}>
       <div className="neo-container">
         <header className="neo-topbar" aria-label="Welcome navigation">
-          <Link to="/welcome" className="neo-brand"><ForgeBrandMark className="h-[34px] w-[34px]" /> Signal Forge</Link>
+          <Link to="/welcome" className="neo-brand"><ForgeBrandMark className="h-[34px] w-[34px]" animate /> Signal Forge</Link>
           <div className="neo-theme-switch" role="group" aria-label="Appearance"><button type="button" aria-pressed={theme === "dark"} onClick={() => changeTheme("dark")}>Dark Forge</button><button type="button" aria-pressed={theme === "light"} onClick={() => changeTheme("light")}>Light Forge</button></div>
           <nav className="neo-toplinks" aria-label="Landing links">
             <a href="#features">Features</a>
@@ -96,7 +97,7 @@ export function PremiumLanding() {
             <Link to="/login?mode=signup" className="neo-btn neo-btn-primary">Create your workspace <MoveRight size={17}/></Link>
           </section>
         </main>
-        <footer className="neo-landing-footer"><span>© {new Date().getFullYear()} Signal Forge</span><span>Financial tools are informational; no performance is guaranteed.</span></footer>
+        <footer className="neo-landing-footer"><span>© {new Date().getFullYear()} Signal Forge</span><FooterSocialPreview /><span>Built with assistance from ChatGPT &amp; Google Gemini. Financial tools are informational; no performance is guaranteed.</span></footer>
       </div>
     </div>
   );
