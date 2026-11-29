@@ -1,3 +1,4 @@
+import { PublicSpotResearchStream } from './src/lib/publicSpotResearchStreamServer';
 import { ScopedDemoAccountRegistry } from './src/lib/scopedDemoAccountRegistryServer';
 import { preflightAccountSelection } from './src/lib/scopedExchangeAccount';
 import { isOtpChallengeBoundToPrincipal } from './src/lib/otpChallenge';
@@ -8217,6 +8218,13 @@ async function startServer() {
     }
   });
 
+  // Optional continuous public spot observations, isolated from all order routes.
+  const publicResearchStreams = [new PublicSpotResearchStream('BYBIT_WS'), new PublicSpotResearchStream('OKX_WS')];
+  const researchStreamsEnabled = process.env.FORGE_PUBLIC_SPOT_STREAM_ENABLED === 'true';
+  app.get('/api/market/public-spot/stream-status', requireOperatorAuth, requireMasterControlOwner, (_req,res) => {
+    return res.json({ok:true,enabled:researchStreamsEnabled,executionAllowed:false,providers:researchStreamsEnabled?publicResearchStreams.map(stream=>stream.snapshot()):[]});
+  });
+
   // Owner-only, bounded public market connectivity check. No account or order routing.
   app.post('/api/market/public-spot/probe', requireOperatorAuth, requireMasterControlOwner, createRateLimiter('public_spot_probe', 6, 60_000), async (req, res) => {
     if (process.env.FORGE_PUBLIC_SPOT_PROBE_ENABLED !== 'true') {
@@ -16313,6 +16321,18 @@ async function startServer() {
     );
     // Defer heavy market-feed / autonomous daemons briefly so pre-warm requests to "/" never stall or reset
     setTimeout(startBackgroundDaemons, 1500);
+    if (researchStreamsEnabled) {
+      const tick = () => {
+        for (const stream of publicResearchStreams) {
+          if (appLiveEnabled && systemControls.liveFeedModulesEnabled) stream.tick();
+          else stream.stop();
+        }
+      };
+      tick();
+      const researchTimer = setInterval(tick, 1000);
+      researchTimer.unref();
+      httpServer.once('close',()=>{clearInterval(researchTimer);for(const stream of publicResearchStreams)stream.stop();});
+    }
   });
 
   // Align HTTP keep-alive timeouts above reverse-proxy idle windows (60s) to prevent TCP connection resets
