@@ -67,5 +67,5 @@ test('runtime authorization denies malformed, unknown or incomplete permits', ()
     {...basic, riskApproved: 1},
     {...basic, mode: 'DEMO', requestedDestination: 'EXCHANGE_SANDBOX', exchangeConfigured: 'yes'},
   ];
-  for (const permit of invalid) assert.equal(authorizeOrderRoute(permit as ExecutionPermit), false);
+  for (const permit of invalid) assert.equal(authorizeOrderRoute(permit as unknown as ExecutionPermit), false);
 });
