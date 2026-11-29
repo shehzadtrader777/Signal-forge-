@@ -97,7 +97,7 @@ export function PremiumLanding() {
             <Link to="/login?mode=signup" className="neo-btn neo-btn-primary">Create your workspace <MoveRight size={17}/></Link>
           </section>
         </main>
-        <footer className="neo-landing-footer"><span>© {new Date().getFullYear()} Signal Forge</span><FooterSocialPreview /><span>Built with assistance from ChatGPT &amp; Google Gemini. Financial tools are informational; no performance is guaranteed.</span></footer>
+        <footer className="neo-landing-footer"><span>© {new Date().getFullYear()} Signal Forge</span><span>Financial tools are informational; no performance is guaranteed.</span><FooterSocialPreview /></footer>
       </div>
     </div>
   );

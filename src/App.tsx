@@ -16,7 +16,6 @@ import { LivePriceStrip } from './components/LivePriceStrip';
 import { FloatingWidgetDock } from './components/FloatingWidgetDock';
 import { MaintenanceBannerAndGate } from './components/MaintenanceBannerAndGate';
 import {
-  AnchoredSocialWidgets,
   GeminiCollaborationAttribution,
 } from './components/FooterSocialAndContact';
 import { ErrorBoundary } from './components/ErrorBoundary';
@@ -215,7 +214,6 @@ function AppShell() {
       </footer>
 
       {/* Permanently Anchored Bottom-Left Circular Social Widgets (hidden cleanly while drawer is open) */}
-      {!sideMenuOpen && <AnchoredSocialWidgets />}
 
       {/* Auth-Aware Bottom-Right Controls (hidden cleanly while drawer is open) */}
       {!sideMenuOpen && <FloatingWidgetDock isLoggedIn={Boolean(user)} userRole={rbac.role} />}

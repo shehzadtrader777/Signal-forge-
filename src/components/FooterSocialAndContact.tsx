@@ -26,7 +26,7 @@ export const DedicatedEmailIconLink = memo(function DedicatedEmailIconLink({
 });
 
 export const GEMINI_DISCLAIMER_TEXT =
-  'This system was developed with assistance from ChatGPT and Google Gemini. AI assistance does not imply endorsement or partnership. Trading in financial markets involves substantial risk of capital loss. This tool provides analytical automation but does not guarantee profitability; continuous monitoring and strict risk management remain the sole responsibility of the user.';
+  'Trading in financial markets involves substantial risk of capital loss. This tool provides analytical automation but does not guarantee profitability; continuous monitoring and strict risk management remain the sole responsibility of the user.';
 
 const WHATSAPP_SVG_PATH =
   'M12.031 2C6.498 2 2 6.492 2 12.018c0 1.766.462 3.49 1.339 5.01L2 22l5.106-1.338a10.01 10.01 0 004.925 1.29h.004c5.532 0 10.03-4.492 10.03-10.018A9.97 9.97 0 0019.124 4.93 9.963 9.963 0 0012.031 2zm5.887 14.236c-.249.701-1.456 1.34-2.013 1.425-.511.077-1.174.11-1.894-.119-.438-.139-1.001-.325-1.724-.637-3.035-1.31-5.016-4.38-5.168-4.582-.152-.202-1.234-1.64-1.234-3.13 0-1.49.78-2.222 1.057-2.525.277-.303.605-.379.806-.379.202 0 .403.002.58.011.186.009.436-.071.682.52.252.606.857 2.096.932 2.248.076.152.126.329.025.531-.101.202-.151.328-.303.505-.151.177-.318.395-.454.531-.151.151-.309.315-.133.618.177.303.786 1.297 1.687 2.1 1.159 1.034 2.136 1.355 2.439 1.506.303.152.48.126.656-.076.177-.202.757-.884.959-1.187.202-.303.403-.253.681-.152.278.101 1.766.833 2.069.985.303.151.505.227.58.353.076.127.076.733-.173 1.434z';
@@ -68,28 +68,25 @@ export const OfficialGeminiLogo = memo(function OfficialGeminiLogo({
  * "Built with assistance from ChatGPT & Google Gemini", and the mandatory financial/AI risk disclaimer.
  */
 /** Upcoming social channels: no invented handles, URLs or external requests. */
+const TELEGRAM_FOOTER_PATH = 'M2 11 22 3 18 21 11 16 8 19 8 13 18 6 6 12z';
 export const FooterSocialPreview = memo(function FooterSocialPreview() {
   const platforms = [
-    { name: 'X', mark: '𝕏' },
-    { name: 'Facebook', mark: 'f' },
-    { name: 'Instagram', mark: '◎' },
-    { name: 'YouTube', mark: '▶' },
-    { name: 'Telegram', mark: '➤' },
-    { name: 'Snapchat', mark: '♧' },
-    { name: 'Discord', mark: '◉' },
+    {name:'X',path:'M4 3h5l4.4 6.2L19 3h2l-6.7 7.7L21 21h-5l-5-7L5 21H3l7-8.5L4 3zm3 1.5 10 15h1.2L8.2 4.5z'},
+    {name:'Telegram',path:TELEGRAM_FOOTER_PATH},
+    {name:'Discord',path:DISCORD_SVG_PATH},
+    {name:'YouTube',path:'M22 7.5a3 3 0 0 0-2-2C18 5 6 5 4 5.5a3 3 0 0 0-2 2C1.5 10 1.5 14 2 16.5a3 3 0 0 0 2 2C6 19 18 19 20 18.5a3 3 0 0 0 2-2c.5-2.5.5-6.5 0-9zM10 9l6 3-6 3z'},
+    {name:'Instagram',path:'M7 2h10a5 5 0 0 1 5 5v10a5 5 0 0 1-5 5H7a5 5 0 0 1-5-5V7a5 5 0 0 1 5-5zm0 2a3 3 0 0 0-3 3v10a3 3 0 0 0 3 3h10a3 3 0 0 0 3-3V7a3 3 0 0 0-3-3zm5 3a5 5 0 1 1 0 10 5 5 0 0 1 0-10zm0 2a3 3 0 1 0 0 6 3 3 0 0 0 0-6zm5.5-3a1.2 1.2 0 1 1 0 2.4 1.2 1.2 0 0 1 0-2.4z'},
+    {name:'Facebook',path:'M14 22v-9h3l.5-4H14V7c0-1 .3-2 2-2h2V2h-3c-4 0-5 2-5 5v2H7v4h3v9z'},
   ];
   return (
-    <div className="flex flex-wrap items-center gap-2 text-xs text-slate-400" data-testid="footer-social-preview">
-      <span>Social channels coming soon</span>
-      <ul className="flex flex-wrap items-center gap-1.5" aria-label="Planned social channels">
-        {platforms.map(({name, mark}) => (
-          <li key={name} title={name + ' — coming soon'} className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-slate-700 text-slate-300">
-            <span aria-hidden="true" className="text-sm font-semibold">{mark}</span>
-            <span className="sr-only">{name} — coming soon</span>
-          </li>
-        ))}
-      </ul>
-    </div>
+    <ul className="flex flex-wrap items-center gap-2 text-current" aria-label="Planned social channels, not yet available" data-testid="footer-social-preview">
+      {platforms.map(({name,path}) => (
+        <li key={name} title={name + ' — coming soon'} className="inline-flex h-7 w-7 items-center justify-center opacity-70">
+          <svg viewBox="0 0 24 24" className="h-4 w-4 fill-current" aria-hidden="true"><path fillRule="evenodd" d={path}/></svg>
+          <span className="sr-only">{name} — coming soon</span>
+        </li>
+      ))}
+    </ul>
   );
 });
 
@@ -103,19 +100,7 @@ export const GeminiCollaborationAttribution = memo(function GeminiCollaborationA
         <span className="font-display font-semibold text-white">
           Developed by Amir Shehzad
         </span>
-        <span className="text-slate-600" aria-hidden="true">
-          ·
-        </span>
-        <span
-          data-testid="footer-gemini-credit"
-          className="inline-flex items-center gap-1.5 font-medium text-slate-200"
-        >
-          <OfficialGeminiLogo className="h-4 w-4 shrink-0" />
-          <span>Built with assistance from ChatGPT & Google Gemini</span>
-        </span>
       </div>
-
-      <FooterSocialPreview />
 
       <div
         id="gemini-disclaimer-panel"
@@ -125,6 +110,7 @@ export const GeminiCollaborationAttribution = memo(function GeminiCollaborationA
         <ShieldAlert className="h-3.5 w-3.5 text-amber-400 shrink-0 mt-0.5" aria-hidden="true" />
         <p>{GEMINI_DISCLAIMER_TEXT}</p>
       </div>
+      <FooterSocialPreview />
     </div>
   );
 });
