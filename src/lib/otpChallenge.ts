@@ -84,7 +84,7 @@ export function evaluateOtpProviderReadiness(params: {
     senderAddress,
     recipientMasked,
     readyForInboxDelivery: true,
-    advisory: `Verified Resend sender configured (${senderAddress}) for ${recipientMasked}.`,
+    advisory: `Custom Resend sender configured (${senderAddress}) for ${recipientMasked}; actual delivery must be verified.`,
   };
 }
 
@@ -145,7 +145,7 @@ export function classifyResendDeliveryResult(params: {
   return {
     deliveryStatus: 'PROVIDER_REJECTED',
     emailSent: false,
-    userMessage: `Email OTP delivery failed (${errText || 'unknown provider error'}). Live mode remains locked.`,
+    userMessage: 'Email OTP delivery failed at the provider. Live mode remains locked.',
     remediationHint: 'Inspect RESEND_API_KEY validity and domain DNS records in Resend.',
   };
 }
@@ -199,42 +199,42 @@ export interface LiveSwitchSafetyGateResult {
 export function evaluateLiveSwitchSafetyGate(
   input: LiveSwitchSafetyGateInput
 ): LiveSwitchSafetyGateResult {
-  if (!input.operatorAuthenticated) {
+  if (input.operatorAuthenticated !== true) {
     return {
       allowed: false,
       httpStatus: 401,
       reason: 'Authenticated operator session required before activating Live Trading.',
     };
   }
-  if (!input.safetyChecklistCompleted) {
+  if (input.safetyChecklistCompleted !== true) {
     return {
       allowed: false,
       httpStatus: 403,
       reason: 'Complete all pre-flight Live Trading safety checks before verification.',
     };
   }
-  if (!input.challengeExists || input.challengeUsed || input.challengeExpired) {
+  if (input.challengeExists !== true || input.challengeUsed !== false || input.challengeExpired !== false) {
     return {
       allowed: false,
       httpStatus: 403,
       reason: 'Email OTP challenge missing, used, or expired. Request a new 6-digit OTP.',
     };
   }
-  if (input.attempts >= MAX_OTP_VERIFY_ATTEMPTS) {
+  if (!Number.isSafeInteger(input.attempts) || input.attempts < 0 || input.attempts >= MAX_OTP_VERIFY_ATTEMPTS) {
     return {
       allowed: false,
       httpStatus: 429,
       reason: 'OTP challenge locked after maximum failed verification attempts. Request a new OTP.',
     };
   }
-  if (!input.securityPhraseHasQuestionMark) {
+  if (input.securityPhraseHasQuestionMark !== true) {
     return {
       allowed: false,
       httpStatus: 403,
       reason: 'Security confirmation phrase must include a question mark (?).',
     };
   }
-  if (!input.otpVerified) {
+  if (input.otpVerified !== true) {
     return {
       allowed: false,
       httpStatus: 403,

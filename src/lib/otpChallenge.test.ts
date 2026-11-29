@@ -113,3 +113,15 @@ test('evaluateLiveSwitchSafetyGate fails closed when any auth, checklist, or OTP
     false
   );
 });
+
+test('OTP gate denies malformed flags and attempt counters',()=>{
+  const valid={operatorAuthenticated:true,challengeExists:true,challengeUsed:false,challengeExpired:false,attempts:0,otpVerified:true,securityPhraseHasQuestionMark:true,safetyChecklistCompleted:true};
+  for(const attempts of [NaN,Infinity,-1,0.5]) assert.equal(evaluateLiveSwitchSafetyGate({...valid,attempts}).allowed,false);
+  assert.equal(evaluateLiveSwitchSafetyGate({...valid,challengeUsed:undefined} as unknown as typeof valid).allowed,false);
+  assert.equal(evaluateLiveSwitchSafetyGate({...valid,otpVerified:'true'} as unknown as typeof valid).allowed,false);
+});
+test('unknown provider errors do not expose raw error details',()=>{
+  const r=classifyResendDeliveryResult({resendApiKeyConfigured:true,senderAddress:'security@example.invalid',recipientEmail:'user@example.invalid',providerErrorMessage:'fixture private provider detail'});
+  assert.equal(r.emailSent,false);
+  assert.ok(!r.userMessage.includes('fixture private provider detail'));
+});
