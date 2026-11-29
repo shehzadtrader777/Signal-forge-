@@ -209,7 +209,7 @@ test('120Hz Rendering Pipeline & Strict Modularity Audit: GPU scrolling, CSS con
   }
 });
 
-test('UI Shell & AI Command Hub Audit: streamlined footer, zero top search/settings, circular social widgets, animated tap-to-top, and Gemini 4 Hydrogen hub', () => {
+test('UI Shell & AI Command Hub Audit: streamlined footer, zero top search/settings, compact footer social symbols, animated tap-to-top, and Gemini 4 Hydrogen hub', () => {
   const css = readFile('src/index.css');
   assert.ok(css.includes('@keyframes forgeTickerScroll'), 'index.css must define continuous marquee animation');
   assert.ok(css.includes('.forge-ticker-track'), 'index.css must define .forge-ticker-track');
@@ -243,15 +243,20 @@ test('UI Shell & AI Command Hub Audit: streamlined footer, zero top search/setti
   assert.ok(bottomVoice.includes('prelogin-compact-waveform'), 'Pre-login state must provide static compact bottom-right voice waveform button');
 
   const app = readFile('src/App.tsx');
-  assert.ok(app.includes('<AnchoredSocialWidgets />'), 'App must mount anchored circular social widgets');
+  assert.equal(app.includes('<AnchoredSocialWidgets />'), false, 'App must not mount unverified social destinations');
   assert.ok(app.includes('<FloatingWidgetDock isLoggedIn={Boolean(user)}'), 'App must mount auth-aware FloatingWidgetDock');
   assert.equal(app.includes('Footer Navigation'), false, 'Footer must NOT contain obsolete navigation shortcuts');
   assert.equal(app.includes('Developed by Amir Shahzad'), false, 'App.tsx must NOT render duplicate developer name');
 
   const socialComp = readFile('src/components/FooterSocialAndContact.tsx');
-  assert.ok(socialComp.includes('social-circle-whatsapp'), 'Circular WhatsApp widget must be anchored');
-  assert.ok(socialComp.includes('social-circle-discord'), 'Circular Discord widget must be anchored');
-  assert.ok(socialComp.includes('<FloatingTelegramChannel />'), 'Circular Telegram widget must be anchored');
+  const preview = socialComp.slice(socialComp.indexOf('export const FooterSocialPreview'), socialComp.indexOf('export const GeminiCollaborationAttribution'));
+  assert.ok(preview.includes('data-testid="footer-social-preview"'));
+  for (const platform of ['X', 'Telegram', 'Discord', 'YouTube', 'Instagram', 'Facebook']) {
+    assert.ok(preview.includes("name:'" + platform + "'"), platform + ' icon must be present');
+  }
+  assert.ok(preview.includes('coming soon'));
+  assert.equal(/href\s*=|<a\s/.test(preview), false, 'Unconfigured channels must not be links');
+  assert.ok(readFile('src/pages/PremiumLanding.tsx').includes('<FooterSocialPreview />'));
 });
 
 test('Codebase Refactoring Audit: obsolete FloatingWhatsApp & VoiceCommandAgentPanel pruned and signal_forge_core modules exist', () => {
@@ -280,7 +285,7 @@ test('Codebase Refactoring Audit: obsolete FloatingWhatsApp & VoiceCommandAgentP
   }
 });
 
-test('Hybrid Python+Rust Core & Streamlined Footer Gemini Attribution Audit: verifies hybrid_core Rust/Python files, Amir Shehzad credit, Gemini logo, and exact disclaimer', () => {
+test('Hybrid Python+Rust Core & Public Footer Audit: verifies hybrid_core files, developer credit, brand-neutral risk disclaimer and unlinked social symbols', () => {
   for (const rel of [
     'hybrid_core/rust_engine/Cargo.toml',
     'hybrid_core/rust_engine/src/main.rs',
@@ -302,13 +307,12 @@ test('Hybrid Python+Rust Core & Streamlined Footer Gemini Attribution Audit: ver
 
   const footerComp = readFile('src/components/FooterSocialAndContact.tsx');
   assert.ok(footerComp.includes('Developed by Amir Shehzad'));
-  assert.ok(footerComp.includes('Co-developed with Gemini'));
-  assert.ok(footerComp.includes('official-gemini-logo'));
-  assert.ok(
-    footerComp.includes(
-      'This system was architected with the assistance of Gemini, an AI assistant. Trading in financial markets involves substantial risk of capital loss. This tool provides analytical automation but does not guarantee profitability; continuous monitoring and strict risk management remain the sole responsibility of the user.'
-    )
-  );
+  const attribution = footerComp.slice(footerComp.indexOf('export const GeminiCollaborationAttribution'), footerComp.indexOf('export const AnchoredSocialWidgets'));
+  assert.equal(/<OfficialGeminiLogo\b|Co-developed with Gemini|Built with assistance from ChatGPT/.test(attribution), false);
+  assert.ok(attribution.includes('<FooterSocialPreview />'));
+  assert.ok(attribution.includes('{GEMINI_DISCLAIMER_TEXT}'));
+  assert.ok(footerComp.includes('Trading in financial markets involves substantial risk of capital loss. This tool provides analytical automation but does not guarantee profitability; continuous monitoring and strict risk management remain the sole responsibility of the user.'));
+  assert.equal(/Built with assistance from ChatGPT|Co-developed with Gemini/.test(readFile('src/pages/PremiumLanding.tsx')), false);
 
   const app = readFile('src/App.tsx');
   assert.ok(app.includes('<GeminiCollaborationAttribution />'));

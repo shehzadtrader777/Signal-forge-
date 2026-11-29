@@ -40,17 +40,39 @@ try {
       await page.waitForURL(base+'/',{timeout:30000});
       await page.getByTestId('public-home-page').waitFor({timeout:30000});
     });
+    await check('Sentinel artwork and public footer',async()=>{
+      await page.goto(base+'/welcome',{waitUntil:'domcontentloaded'});
+      const hero=page.getByTestId('sentinel-hero');
+      await hero.waitFor({state:'visible',timeout:30000});
+      const artwork=hero.locator('img');
+      await artwork.evaluate(async img=>{await img.decode();});
+      assert.ok(await artwork.evaluate(img=>img.complete&&img.naturalWidth>0&&img.naturalHeight>0),'Sentinel image must decode');
+      const asset=await context.request.get(base+'/signal-forge-sentinel.webp');
+      assert.equal(asset.status(),200);
+      assert.match(asset.headers()['content-type'],/image\/webp/i);
+      assert.ok((await asset.body()).length>1000);
+      const footer=page.getByTestId('footer-social-preview');
+      assert.equal(await footer.locator('li').count(),6);
+      assert.equal(await footer.locator('a').count(),0);
+      assert.equal(await page.locator('footer').getByText(/Built with assistance from ChatGPT|Co-developed with Gemini/).count(),0);
+      assert.equal(await hero.locator('.forge-sentinel-light').evaluate(el=>getComputedStyle(el).animationName),'none');
+      for(const theme of ['Dark Forge','Light Forge']){
+        await page.getByRole('button',{name:theme,exact:true}).click();
+        assert.ok(await artwork.isVisible());
+        assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),'Welcome page must fit viewport');
+      }
+    });
     await check('pricing route',async()=>{
       await page.goto(base+'/welcome',{waitUntil:'domcontentloaded'});
       const mark=page.getByTestId('forge-brand-mark');
       await mark.waitFor({state:'visible'});
       await page.getByRole('button',{name:'Dark Forge',exact:true}).click();
-      const readPalette=()=>mark.evaluate(el=>['.forge-brand-surface','.forge-brand-ink','.forge-brand-trace'].map((s,i)=>getComputedStyle(el.querySelector(s))[i===0?'fill':'stroke']));
+      const readPalette=()=>mark.evaluate(el=>['.forge-abstract-outer','.forge-abstract-core'].map(s=>getComputedStyle(el.querySelector(s)).fill));
       const dark=await readPalette();
       await page.getByRole('button',{name:'Light Forge',exact:true}).click();
       const light=await readPalette();
-      assert.deepEqual(dark,['rgb(34, 36, 38)','rgb(246, 241, 233)','rgb(210, 166, 106)']);
-      assert.deepEqual(light,['rgb(252, 250, 246)','rgb(38, 40, 42)','rgb(131, 89, 46)']);
+      assert.deepEqual(dark,['rgb(246, 241, 233)','rgb(210, 166, 106)']);
+      assert.deepEqual(light,['rgb(38, 40, 42)','rgb(131, 89, 46)']);
       await page.goto(base+'/pricing',{waitUntil:'domcontentloaded'});
       await page.getByTestId('forge-brand-mark').waitFor({state:'visible'});
       await page.getByRole('heading',{name:'A workspace that grows with you.'}).waitFor({timeout:30000});
