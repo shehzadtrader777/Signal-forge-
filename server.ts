@@ -1,3 +1,4 @@
+import { validateDemoAccountResponse, parseDemoProbeVenue } from './src/lib/step3ReadinessAudit';
 import { classifyStopLevel, type RecordedCloseReason } from './src/lib/historyExitClassification';
 import { PublicSpotResearchStream } from './src/lib/publicSpotResearchStreamServer';
 import { ScopedDemoAccountRegistry } from './src/lib/scopedDemoAccountRegistryServer';
@@ -11145,9 +11146,9 @@ async function startServer() {
         let payloadCode: string | null = null;
         let payloadMsg: string | null = null;
         try {
-          const json = (await response.json()) as { code?: string; msg?: string };
-          payloadCode = json.code ?? null;
-          payloadMsg = json.msg ?? null;
+          const json = await response.json();
+          payloadCode = validateDemoAccountResponse('OKX_DEMO',json) ? '0' : null;
+          payloadMsg = typeof json?.msg === 'string' ? json.msg : null;
         } catch {
           // non-json error body
         }
@@ -11219,7 +11220,7 @@ async function startServer() {
       let hasAccountType = false;
       try {
         const json = (await response.json()) as { accountType?: string; msg?: string; code?: number };
-        hasAccountType = typeof json.accountType === 'string';
+        hasAccountType = validateDemoAccountResponse('BINANCE_TESTNET',json);
         if (!response.ok) {
           errMsg = json.msg || `Binance Testnet error code ${json.code ?? response.status}`;
         }
@@ -11355,15 +11356,11 @@ async function startServer() {
   app.post(
     '/api/step3/verify-exchange-demo',
     requireOperatorAuth,
+    requireMasterControlOwner,
     standardWriteRateLimit,
     async (req, res) => {
-      const requested = String(req.body?.venue || 'ALL').toUpperCase();
-      const venues: ExchangeDemoVenue[] =
-        requested === 'OKX_DEMO'
-          ? ['OKX_DEMO']
-          : requested === 'BINANCE_TESTNET'
-          ? ['BINANCE_TESTNET']
-          : ['OKX_DEMO', 'BINANCE_TESTNET'];
+      const venues = parseDemoProbeVenue(req.body?.venue);
+      if (!venues) return res.status(400).json({ok:false,code:'INVALID_DEMO_VENUE',executionAllowed:false});
 
       const results: ExchangeDemoProbeResult[] = [];
       for (const venue of venues) {
@@ -11373,6 +11370,8 @@ async function startServer() {
       return res.json({
         ok: true,
         liveTradingLocked: true,
+        executionAllowed: false,
+        userAccountEnrollmentVerified: false,
         results,
       });
     }

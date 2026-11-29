@@ -37,3 +37,11 @@ Implement adapters incrementally using mock fixtures and official sandbox endpoi
 - In isolated staging only, set FORGE_PUBLIC_SPOT_PROBE_ENABLED=true to permit the authenticated owner to use Exchange Control Center > Public spot feed diagnostics. Choose Bybit or OKX and a supported USDT pair. Success means one validated public ticker only, not private account access or continuous data availability. Disable again if unused.
 - FORGE_RESEARCH_ALERT_ENABLED defaults false. Configure FORGE_RESEARCH_ALERT_SECRET only in server secrets, independent random 32-byte hex. The signed receipt route never authorizes execution. Its SQLite replay store requires a persistent single-instance volume; multiple instances need a shared authoritative claim store.
 - Actual exchange credentials, per-account routing, verified OTP delivery and Gemini connectivity remain release blockers. Never enter secrets into this repository or public client code.
+
+## Runtime acceptance checklist after product review
+- Owner-only Step 3 demo verification calls are read-only. Binance Spot Testnet and OKX simulated-account responses require the expected account payload; authentication does not demonstrate order permissions, absence of withdrawal privileges, or per-user account enrollment. Do not enroll users from global environment credentials.
+- For OKX use Demo Trading-created keys and simulated header; use the correct regional domain (https://www.okx.com/help/api-faq). Binance uses the Spot Testnet host, not its production API.
+- Staging only: enable public stream and probe flags independently, test BTC/ETH/SOL for fresh observations and then disable unused feeds. Test signed alert replay rejection and expired entitlement denial.
+- Check account isolation with two separate verified users, never global owner credentials. Per-account vault provisioning and order routing remain blocked until trusted enrollment and independent permission evidence exist.
+- Test Resend delivery to the owner and Gemini through existing configuration UI without placing keys in Git or logs. Test on a separate AI Studio staging project only; do not import over the original or activate LIVE.
+- Actual robot-laptop artwork replacement, human mobile/desktop visual review, all exact-head CI checks and reviewed merge approval remain required; no claim of final clearance from a green build alone.

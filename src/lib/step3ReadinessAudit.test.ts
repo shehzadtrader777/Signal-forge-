@@ -362,3 +362,16 @@ describe('Demo verification freshness and diagnostic hygiene', () => {
     assert.match(probe.summary,/EXCHANGE_AUTH_REJECTED/);
   });
 });
+
+it('demo read-only response contract rejects empty success and malformed account payloads',async()=>{
+ const {validateDemoAccountResponse,parseDemoProbeVenue}=await import('./step3ReadinessAudit');
+ assert.equal(validateDemoAccountResponse('OKX_DEMO',{code:'0',data:[{details:[]}]}),true);
+ assert.equal(validateDemoAccountResponse('OKX_DEMO',{code:'0'}),false);
+ assert.equal(validateDemoAccountResponse('OKX_DEMO',{code:'0',data:[]}),false);
+ assert.equal(validateDemoAccountResponse('BINANCE_TESTNET',{accountType:'SPOT',balances:[],canTrade:false,canWithdraw:false}),true);
+ assert.equal(validateDemoAccountResponse('BINANCE_TESTNET',{accountType:'SPOT'}),false);
+ assert.equal(validateDemoAccountResponse('BINANCE_TESTNET',{accountType:'SPOT',balances:[],canTrade:'true',canWithdraw:false}),false);
+ assert.deepEqual(parseDemoProbeVenue('OKX_DEMO'),['OKX_DEMO']);
+ assert.equal(parseDemoProbeVenue('LIVE'),null);
+ assert.equal(parseDemoProbeVenue({venue:'ALL'}),null);
+});
