@@ -1,3 +1,5 @@
+import { verifySignedResearchAlert } from './src/lib/signedResearchAlertServer';
+import { ResearchAlertReplayStore } from './src/lib/researchAlertReplayStore';
 import { resolveSessionSigningKey, isManualVaultGainDemoEnabled } from './src/lib/serverSecurityPolicy.mjs';
 import dotenv from 'dotenv';
 import fs from 'node:fs';
@@ -4804,8 +4806,10 @@ async function startServer() {
     limit: '6mb',
   });
   const defaultJsonParser = express.json({ limit: '256kb' });
+  const signedAlertRawParser = express.raw({ type: 'application/json', limit: '16kb', inflate: false });
   app.use((req, res, next) => {
     const normalizedPath = req.path.replace(/\/+$/, '');
+    if (normalizedPath === '/api/research/signed-alert') return signedAlertRawParser(req, res, next);
     if (normalizedPath === '/api/scanner/upload') {
       const ct = String(req.headers['content-type'] || '').toLowerCase();
       if (
@@ -4958,7 +4962,8 @@ async function startServer() {
     });
   });
 
-  app.post('/api/subscription/activate', requireOperatorAuth, standardWriteRateLimit, async (req, res) => {
+  // Owner-only manual test grant; public billing activation remains unavailable.
+  app.post('/api/subscription/activate', requireOperatorAuth, requireMasterControlOwner, standardWriteRateLimit, async (req, res) => {
     const rawToken = extractFirebaseIdTokenFromRequest(req);
     const verified = rawToken ? await verifyFirebaseIdToken(rawToken) : null;
     if (!verified) {
@@ -13215,8 +13220,38 @@ async function startServer() {
     return res.status(201).json({ ok: true, record });
   });
 
+  // Forge-native signed research alerts: opt-in, no execution side effects.
+  let researchAlertReplay: ResearchAlertReplayStore | null = null;
+  app.post('/api/research/signed-alert', createRateLimiter('research_alert', 60, 60_000), async (req, res) => {
+    const secretText = process.env.FORGE_RESEARCH_ALERT_SECRET;
+    // Enable only when an explicit server setting and a 32-byte hex secret are configured.
+    if (process.env.FORGE_RESEARCH_ALERT_ENABLED !== 'true' || !secretText || !/^[a-fA-F0-9]{64}$/.test(secretText)) {
+      return res.status(503).json({ok:false,code:'RESEARCH_ALERT_DISABLED',executionAllowed:false});
+    }
+    if (!Buffer.isBuffer(req.body)) return res.status(400).json({ok:false,code:'INVALID',executionAllowed:false});
+    try {
+      const nowMs = Date.now();
+      const result = await verifySignedResearchAlert({
+        rawBody:req.body, timestampMs:req.get('x-forge-timestamp') || '',
+        eventId:req.get('x-forge-event-id') || '', signatureHex:req.get('x-forge-signature') || '',
+      },{
+        secret:Buffer.from(secretText,'hex'), nowMs,
+        claimOnce:async (id, expiresAtMs) => {
+          researchAlertReplay ??= new ResearchAlertReplayStore(path.resolve(process.cwd(), '.data', 'research-alert-replay.sqlite'));
+          return researchAlertReplay.claimOnce(id, expiresAtMs, Date.now());
+        },
+      });
+      if (!result.ok) return res.status(result.reason === 'REPLAY_OR_UNAVAILABLE' ? 409 : 400).json(result);
+      // Receipt only. Do not publish as a verified signal or forward to execution.
+      return res.status(202).json(result);
+    } catch {
+      return res.status(503).json({ok:false,code:'RESEARCH_ALERT_UNAVAILABLE',executionAllowed:false});
+    }
+  });
+
   // TradingView Webhook Integration for Technical Indicator Synchronization
-  app.post('/api/tradingview/webhook', standardWriteRateLimit, (req, res) => {
+  // Legacy unsigned input is restricted to authenticated owner review; not an external ingress.
+  app.post('/api/tradingview/webhook', requireOperatorAuth, requireMasterControlOwner, standardWriteRateLimit, (req, res) => {
     const signal = normalizeTradingViewWebhook((req.body ?? {}) as Record<string, unknown>);
     if (!signal) {
       return res.status(400).json({
