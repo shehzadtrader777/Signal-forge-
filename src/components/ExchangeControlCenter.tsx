@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Activity,
   CheckCircle2,
@@ -40,6 +40,48 @@ export function ExchangeControlCenter() {
   const [savingId, setSavingId] = useState<SupportedExchangeId | null>(null);
   const [feedback, setFeedback] = useState<{ tone: 'ok' | 'warn'; text: string } | null>(null);
   const [liveModalOpen, setLiveModalOpen] = useState(false);
+  const [probeProvider, setProbeProvider] = useState<'BYBIT_WS' | 'OKX_WS'>('BYBIT_WS');
+  const [probeSymbol, setProbeSymbol] = useState('BTCUSDT');
+  const [probeBusy, setProbeBusy] = useState(false);
+  const [probeResult, setProbeResult] = useState<{tone:'ok'|'warn';text:string}|null>(null);
+  const probeGeneration = useRef(0);
+  useEffect(() => {
+    probeGeneration.current += 1;
+    setProbeBusy(false);
+    setProbeResult(null);
+    return () => { probeGeneration.current += 1; };
+  }, [user?.uid]);
+  const runPublicProbe = async () => {
+    const request = ++probeGeneration.current;
+    setProbeBusy(true);
+    setProbeResult(null);
+    try {
+      const res = await apiFetch('/api/market/public-spot/probe', {
+        method:'POST',
+        body:JSON.stringify({provider:probeProvider,symbol:probeSymbol}),
+      });
+      const data = await res.json();
+      if (probeGeneration.current !== request) return;
+      const quote = data.quote;
+      if (res.ok && data.ok === true && data.executionAllowed === false &&
+          quote?.provider === probeProvider && quote.symbol === probeSymbol &&
+          Number.isFinite(quote.priceUsd) && quote.priceUsd > 0 &&
+          Number.isSafeInteger(quote.observedAtMs) && quote.observedAtMs > 0 &&
+          quote.observedAtMs <= 8.64e15) {
+        setProbeResult({tone:'ok',text:`Validated public spot observation: ${quote.symbol} ${quote.priceUsd} USDT at ${new Date(quote.observedAtMs).toISOString()}. Research only; no account or order connection verified.`});
+      } else {
+        const message = res.status === 401 || res.status === 403 ? 'Verified owner authorization required.' :
+          data.code === 'PROBE_DISABLED' ? 'Probe disabled in server configuration.' :
+          data.code === 'TIMEOUT' ? 'No valid ticker received before timeout.' :
+          res.status === 429 ? 'Rate limit reached; retry later.' : 'No verified public observation available.';
+        setProbeResult({tone:'warn',text:message});
+      }
+    } catch {
+      if (probeGeneration.current === request) setProbeResult({tone:'warn',text:'Probe request unavailable. No connection verified.'});
+    } finally {
+      if (probeGeneration.current === request) setProbeBusy(false);
+    }
+  };
 
   const loadControlCenter = useCallback(async () => {
     setLoading(true);
@@ -248,6 +290,25 @@ export function ExchangeControlCenter() {
           {feedback.text}
         </div>
       )}
+
+      <section aria-label="Public market connectivity diagnostics" className="mx-5 mt-5 rounded-xl border border-slate-800 bg-[#0d1323] p-4 space-y-3">
+        <h3 className="text-sm font-semibold text-white">Public spot feed diagnostics</h3>
+        <p className="text-xs text-slate-400">Owner-only, one-shot research probe. Does not verify private credentials or enable continuous streaming or orders.</p>
+        <div className="flex flex-wrap items-end gap-3">
+          <label className="text-xs text-slate-300">Provider
+            <select value={probeProvider} disabled={probeBusy} onChange={e=>{setProbeProvider(e.target.value==='OKX_WS'?'OKX_WS':'BYBIT_WS');setProbeResult(null);}} className="ml-2 rounded-md border border-slate-700 bg-[#0a0e1a] p-2 text-white">
+              <option value="BYBIT_WS">Bybit</option><option value="OKX_WS">OKX</option>
+            </select>
+          </label>
+          <label className="text-xs text-slate-300">Pair
+            <select value={probeSymbol} disabled={probeBusy} onChange={e=>{setProbeSymbol(e.target.value);setProbeResult(null);}} className="ml-2 rounded-md border border-slate-700 bg-[#0a0e1a] p-2 text-white">
+              {['BTCUSDT','ETHUSDT','SOLUSDT'].map(symbol=><option key={symbol}>{symbol}</option>)}
+            </select>
+          </label>
+          <button type="button" data-testid="public-spot-probe-btn" disabled={!user || probeBusy} onClick={()=>void runPublicProbe()} className="rounded-md border border-slate-600 px-3 py-2 text-xs font-semibold text-white disabled:opacity-50">{probeBusy?'Testing…':'Test public feed'}</button>
+        </div>
+        {probeResult && <p role="status" className={probeResult.tone==='ok'?'text-xs text-emerald-300':'text-xs text-amber-300'}>{probeResult.text}</p>}
+      </section>
 
       {/* Per-Exchange Control Matrix */}
       <div className="p-5 grid grid-cols-1 gap-4 md:grid-cols-2">

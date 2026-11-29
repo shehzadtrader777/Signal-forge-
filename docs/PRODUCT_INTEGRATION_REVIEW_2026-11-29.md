@@ -32,3 +32,8 @@ Implement adapters incrementally using mock fixtures and official sandbox endpoi
 4. Provider adapters: contract fixtures, stale/sequence gap, reconnect, duplicate/replay, rate-limit and timeout tests, independently verify feeds.
 5. Firebase/OTP: verify authenticated user mapping, verified sender domain, server-only Resend configuration, challenge expiration and delivery; never expose keys or bypass OTP.
 6. Run Application/React, Python, Rust, security/secret scan, Docker and Firebase emulator checks on exact commit. Obtain review and explicit release approval before merge/staging sync. Keep production and LIVE disabled.
+
+## Staging runtime checks (not release clearance)
+- In isolated staging only, set FORGE_PUBLIC_SPOT_PROBE_ENABLED=true to permit the authenticated owner to use Exchange Control Center > Public spot feed diagnostics. Choose Bybit or OKX and a supported USDT pair. Success means one validated public ticker only, not private account access or continuous data availability. Disable again if unused.
+- FORGE_RESEARCH_ALERT_ENABLED defaults false. Configure FORGE_RESEARCH_ALERT_SECRET only in server secrets, independent random 32-byte hex. The signed receipt route never authorizes execution. Its SQLite replay store requires a persistent single-instance volume; multiple instances need a shared authoritative claim store.
+- Actual exchange credentials, per-account routing, verified OTP delivery and Gemini connectivity remain release blockers. Never enter secrets into this repository or public client code.
