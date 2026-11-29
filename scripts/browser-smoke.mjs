@@ -40,6 +40,28 @@ try {
       await page.waitForURL(base+'/',{timeout:30000});
       await page.getByTestId('public-home-page').waitFor({timeout:30000});
     });
+    await check('Sentinel artwork and public footer',async()=>{
+      await page.goto(base+'/welcome',{waitUntil:'domcontentloaded'});
+      const hero=page.getByTestId('sentinel-hero');
+      await hero.waitFor({state:'visible',timeout:30000});
+      const artwork=hero.locator('img');
+      await artwork.evaluate(async img=>{await img.decode();});
+      assert.ok(await artwork.evaluate(img=>img.complete&&img.naturalWidth>0&&img.naturalHeight>0),'Sentinel image must decode');
+      const asset=await context.request.get(base+'/signal-forge-sentinel.webp');
+      assert.equal(asset.status(),200);
+      assert.match(asset.headers()['content-type'],/image\/webp/i);
+      assert.ok((await asset.body()).length>1000);
+      const footer=page.getByTestId('footer-social-preview');
+      assert.equal(await footer.locator('li').count(),6);
+      assert.equal(await footer.locator('a').count(),0);
+      assert.equal(await page.locator('footer').getByText(/Built with assistance from ChatGPT|Co-developed with Gemini/).count(),0);
+      assert.equal(await hero.locator('.forge-sentinel-light').evaluate(el=>getComputedStyle(el).animationName),'none');
+      for(const theme of ['Dark Forge','Light Forge']){
+        await page.getByRole('button',{name:theme,exact:true}).click();
+        assert.ok(await artwork.isVisible());
+        assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),'Welcome page must fit viewport');
+      }
+    });
     await check('pricing route',async()=>{
       await page.goto(base+'/welcome',{waitUntil:'domcontentloaded'});
       const mark=page.getByTestId('forge-brand-mark');
