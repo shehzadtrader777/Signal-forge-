@@ -43,6 +43,12 @@ else:
 # No real exchange or cloud credentials: the container has --network none.
 # Verify the public/owner boundary and financial provenance before emergency halt.
 check("/api/monitor/health", 200, authorized=False)
+check("/api/execution/state", 401, authorized=False)
+execution_snapshot = check("/api/execution/state", 200, response_header=("Cache-Control", "no-store"))
+assert execution_snapshot["personalLedger"] is False and execution_snapshot["settlementVerified"] is False
+assert execution_snapshot["provenance"] == "SHARED_UNVERIFIED_EXECUTION_STATE"
+for route in ["/api/execution/order", "/api/execution/close", "/api/execution/settle-cross"]:
+    check(route, 401, {}, authorized=False)
 check("/api/vault/state", 401, authorized=False)
 snapshot = check("/api/vault/state", 200, response_header=("Cache-Control", "no-store"))
 assert snapshot["provenance"] == "UNVERIFIED_RESEARCH_SIMULATION"

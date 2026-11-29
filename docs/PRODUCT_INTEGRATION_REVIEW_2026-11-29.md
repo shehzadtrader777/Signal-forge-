@@ -63,3 +63,7 @@ Implement adapters incrementally using mock fixtures and official sandbox endpoi
 ## Signal presentation follow-up
 - Signals Hub now filters displayed setups by inferred analysis timeframe and last evaluation age, independently of the scanner and execution controls. Evaluation time is deliberately not called original signal issuance time; the dashboard's pinned records retain their generation timestamps.
 - Local hand-drawn visual marks cover the ten default tracked assets (BTC, ETH, SOL, BNB, XRP, AVAX, LINK, ADA, DOGE, NEAR). These are recognizable approximations, not an official licensed logo asset pack. Unrecognized tokens retain text monograms rather than unrelated images. Visual review and verified logo licensing remain outstanding.
+
+## Shared execution privacy boundary
+- The legacy global execution snapshot and direct order/close/funding routes now require operator plus owner authorization. Snapshots are non-cacheable and explicitly labeled unverified, shared state rather than a personal financial ledger. The execution snapshot client uses authenticated requests, clears on identity change/denial/failure, and discards stale read responses. The dedicated ledger hides financial totals while authorization is unverified.
+- This is an interim protection, not completed tenant migration. Other global desks, reports, mutation response handling and portfolio views require separate privacy review. No shared records are copied to a user-scoped account; independently verified settlement ingestion is still pending.

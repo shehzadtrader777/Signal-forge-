@@ -263,6 +263,7 @@ export interface ExecutionEnvironmentState {
   crossMargin: CrossMarginWalletSummary;
   positions: SandboxPosition[];
   totalExecutedOrders: number;
+  snapshotAuthorized?: boolean;
   warning: string | null;
 }
 
@@ -1766,44 +1767,62 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   );
 
   // Testnet & Live Execution State (Spot Priority + Optional Futures)
-  const [executionState, setExecutionState] = useState<ExecutionEnvironmentState>({
+  // The old ledger is process-global and must not be treated as a personal balance.
+  const emptyExecutionSnapshot = useCallback((): ExecutionEnvironmentState => ({
     mode: 'TESTNET',
     marketType: 'SPOT',
     marginMode: 'CROSS',
     endpoint: 'https://testnet.binance.vision',
     testnetConfigured: false,
     liveConfigured: false,
-    testnetBalanceUsd: 25000,
-    crossMargin: DEFAULT_CROSS_SUMMARY,
+    testnetBalanceUsd: 0,
+    crossMargin: { ...DEFAULT_CROSS_SUMMARY, walletBalanceUsd:0, crossEquityUsd:0, availableCrossMarginUsd:0 },
     positions: [],
     totalExecutedOrders: 0,
-    warning: null,
-  });
+    snapshotAuthorized: false,
+    warning: 'Shared execution snapshot unavailable or owner authorization required.',
+  }), []);
+  const [executionState, setExecutionState] = useState<ExecutionEnvironmentState>(emptyExecutionSnapshot);
+  const executionIdentityRef = useRef<{uid:string|null;generation:number}>({uid:null,generation:0});
+  const executionRequestRef = useRef(0);
   const hasOpenPositionsRef = useRef(false);
   hasOpenPositionsRef.current = executionState.positions.some((p) => p.status === 'OPEN');
 
   const refreshExecutionState = useCallback(async () => {
+    const identity = executionIdentityRef.current;
+    if (!identity.uid) return;
+    const request = ++executionRequestRef.current;
+    const current = () => executionIdentityRef.current === identity && executionRequestRef.current === request;
     try {
-      const res = await fetch('/api/execution/state');
-      if (!res.ok) return;
+      const res = await apiFetch('/api/execution/state', {cache:'no-store'});
+      if (!current()) return;
+      if (!res.ok) { setExecutionState(emptyExecutionSnapshot()); return; }
       const data = await res.json();
+      if (!current()) return;
+      if (data.personalLedger !== false || data.settlementVerified !== false ||
+          data.provenance !== 'SHARED_UNVERIFIED_EXECUTION_STATE' ||
+          typeof data.testnetBalanceUsd !== 'number' || !Number.isFinite(data.testnetBalanceUsd) ||
+          !Array.isArray(data.positions) || !data.crossMargin) {
+        setExecutionState(emptyExecutionSnapshot()); return;
+      }
       setExecutionState((prev) => ({
         mode: data.mode === 'LIVE' ? 'LIVE' : 'TESTNET',
         marketType: futuresTradingEnabledRef.current ? 'USD_M_FUTURES' : 'SPOT',
         marginMode: data.marginMode === 'ISOLATED' ? 'ISOLATED' : 'CROSS',
         endpoint: String(data.endpoint || 'https://testnet.binance.vision'),
-        testnetConfigured: Boolean(data.testnetConfigured),
-        liveConfigured: Boolean(data.liveConfigured),
-        testnetBalanceUsd: Number(data.testnetBalanceUsd ?? 25000),
-        crossMargin: data.crossMargin || DEFAULT_CROSS_SUMMARY,
-        positions: Array.isArray(data.positions) ? data.positions : [],
+        testnetConfigured: data.testnetConfigured === true,
+        liveConfigured: data.liveConfigured === true,
+        testnetBalanceUsd: data.testnetBalanceUsd,
+        crossMargin: data.crossMargin,
+        positions: data.positions,
         totalExecutedOrders: Number(data.totalExecutedOrders ?? 0),
-        warning: prev.warning,
+        snapshotAuthorized: true,
+        warning: prev.snapshotAuthorized ? prev.warning : null,
       }));
     } catch {
-      // ignore transient errors
+      if (current()) setExecutionState(emptyExecutionSnapshot());
     }
-  }, []);
+  }, [emptyExecutionSnapshot]);
 
   const refreshAutoReports = useCallback(async () => {
     try {
@@ -4441,15 +4460,22 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     testFirestoreConnection().catch(() => undefined);
     const unsub = subscribeAuth((u) => {
+      const nextUid = u?.emailVerified === true ? u.uid : null;
+      if (executionIdentityRef.current.uid !== nextUid) {
+        executionIdentityRef.current = {uid:nextUid,generation:executionIdentityRef.current.generation+1};
+        executionRequestRef.current += 1;
+        setExecutionState(emptyExecutionSnapshot());
+      }
       setUser(u);
       setAuthReady(true);
       if (u && u.emailVerified) {
         syncUserProfile(u).catch(() => undefined);
       }
       refreshArchitectureAndSubscription().catch(() => undefined);
+      if (nextUid) void refreshExecutionState();
     });
     return () => unsub();
-  }, [refreshArchitectureAndSubscription]);
+  }, [refreshArchitectureAndSubscription, emptyExecutionSnapshot, refreshExecutionState]);
 
   // Subscribe to Firestore Watchlist, Alerts & Persisted Workspace Control Matrix when verified user is signed in
   const verifiedUid = authReady && user && user.emailVerified ? user.uid : null;

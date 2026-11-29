@@ -12618,7 +12618,8 @@ async function startServer() {
   });
 
   // Testnet Sandbox & Security-Gated Live Execution Endpoints (Spot Priority + Optional Futures)
-  app.get('/api/execution/state', (_req, res) => {
+  app.get('/api/execution/state', requireOperatorAuth, requireMasterControlOwner, (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
     const liveConfigured = Boolean(
       process.env.BINANCE_LIVE_API_KEY && process.env.BINANCE_LIVE_SECRET
     );
@@ -12642,6 +12643,9 @@ async function startServer() {
       crossMargin,
       positions: sandboxPositions,
       totalExecutedOrders,
+      personalLedger: false,
+      settlementVerified: false,
+      provenance: 'SHARED_UNVERIFIED_EXECUTION_STATE',
     });
   });
 
@@ -12776,7 +12780,7 @@ async function startServer() {
     });
   });
 
-  app.post('/api/execution/order', requireOperatorAuth, standardWriteRateLimit, requirePremiumSubscription('EXECUTION'), (req, res) =>
+  app.post('/api/execution/order', requireOperatorAuth, standardWriteRateLimit, requirePremiumSubscription('EXECUTION'), requireMasterControlOwner, (req, res) =>
     executionMutex.runExclusive(async () => {
     const reqSource =
       req.body?.source === 'VOICE' ||
@@ -13099,7 +13103,7 @@ async function startServer() {
     })
   );
 
-  app.post('/api/execution/close', requireOperatorAuth, standardWriteRateLimit, requirePremiumSubscription('EXECUTION'), (req, res) =>
+  app.post('/api/execution/close', requireOperatorAuth, standardWriteRateLimit, requirePremiumSubscription('EXECUTION'), requireMasterControlOwner, (req, res) =>
     executionMutex.runExclusive(() => {
     if (!systemControls.testnetExecutionEnabled && executionMode === 'TESTNET') {
       return res.status(409).json({
@@ -13178,7 +13182,7 @@ async function startServer() {
   );
 
   // Settles accrued 8H Cross-Margin funding fees across open USD-M Futures positions
-  app.post('/api/execution/settle-cross', requireOperatorAuth, standardWriteRateLimit, requirePremiumSubscription('EXECUTION'), (_req, res) =>
+  app.post('/api/execution/settle-cross', requireOperatorAuth, standardWriteRateLimit, requirePremiumSubscription('EXECUTION'), requireMasterControlOwner, (_req, res) =>
     executionMutex.runExclusive(() => {
     if (!systemControls.testnetExecutionEnabled && executionMode === 'TESTNET') {
       return res.status(409).json({

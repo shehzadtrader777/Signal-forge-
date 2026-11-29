@@ -26,6 +26,12 @@ export function LiveTestnetLedger(_props: LiveTestnetLedgerProps) {
   const emergencyHalted = unifiedCapitalLedger.emergencyHalted;
   const anomaliesIsolated = monitorHealth?.anomaliesIsolatedCount ?? 0;
 
+  if (executionState.snapshotAuthorized !== true) return (
+    <section id="live-testnet-ledger" aria-label="Live Testnet Execution Ledger" className="rounded-xl border border-slate-800 bg-[#111827] p-5">
+      <h2 className="font-display text-lg font-bold text-white">Live Testnet Execution Ledger</h2>
+      <p role="status" className="mt-2 text-xs text-slate-400">Shared execution history unavailable. Verified owner authorization is required; no personal balance or trade count has been established.</p>
+    </section>
+  );
   return (
     <section
       id="live-testnet-ledger"
@@ -64,6 +70,7 @@ export function LiveTestnetLedger(_props: LiveTestnetLedgerProps) {
           <h2 className="mt-0.5 font-display text-xl font-bold text-white tracking-tight">
             Live Testnet Execution Ledger
           </h2>
+          <p className="text-[11px] text-amber-300">Shared sandbox records · not a personal or verified exchange settlement ledger.</p>
         </div>
 
         <div className="flex flex-wrap items-center gap-4 font-mono text-xs tabular-nums">
