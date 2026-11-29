@@ -1,3 +1,4 @@
+import { SentinelHero } from '../components/SentinelHero';
 import { ForgeBrandMark } from '../components/ForgeBrandMark';
 import { FooterSocialPreview } from '../components/FooterSocialAndContact';
 import { useState } from 'react';
@@ -45,6 +46,7 @@ export function PremiumLanding() {
               <p className="neo-smallprint"><ShieldCheck size={15} aria-hidden="true" /> Paper-first by design. Live trading is locked until separately authorized and verified.</p>
             </div>
             <div className="neo-showcase" aria-label="Illustrative dashboard feature overview">
+              <SentinelHero />
               <div className="neo-mini-label"><span className="neo-status-dot" /> WORKSPACE PREVIEW <span>Illustrative · No live account data</span></div>
               <div className="neo-preview-card">
                 <div className="neo-preview-top"><div><p className="neo-eyebrow">AT A GLANCE</p><h2>Markets, organized.</h2></div><BarChart3 size={25} aria-hidden="true" /></div>

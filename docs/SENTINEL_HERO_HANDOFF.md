@@ -1,0 +1,2 @@
+# Sentinel hero handoff
+Local artwork slot added to /welcome. Upload approved optimized robot image at public/signal-forge-sentinel.webp before visual acceptance. Missing image hides the optional illustration and preserves existing dashboard preview. One-shot decorative light sweep; reduced motion respected. No actual trading values are generated. Image still absent at this commit; verify mobile, desktop, both palettes and existing functionality before merging. No Firebase, secret or execution changes.
