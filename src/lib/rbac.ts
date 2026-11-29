@@ -1,4 +1,4 @@
-import type { SubscriptionPrincipal } from './subscriptionGatekeeper';
+import { isPremiumSubscriber, type SubscriptionPrincipal } from './subscriptionGatekeeper';
 
 export type RbacRole = 'GUEST' | 'TRADER' | 'QUANT_ANALYST' | 'ADMIN' | 'SUPER_ADMIN';
 
@@ -76,23 +76,23 @@ export function resolveRbacRoleFromPrincipal(
   principal: SubscriptionPrincipal | null | undefined,
   extraAdminEmails: readonly string[] = []
 ): RbacRole {
-  if (!principal || !principal.authenticated || !principal.uid) {
+  if (!principal || principal.authenticated !== true || typeof principal.uid !== 'string' || !principal.uid.trim()) {
     return 'GUEST';
   }
 
   // Never infer SUPER_ADMIN from a client-supplied UID. CLI authorization must be
   // checked independently on the server using a validated scoped credential.
-  const normalizedEmail = (principal.email || '').trim().toLowerCase();
+  const normalizedEmail = typeof principal.email === 'string' ? principal.email.trim().toLowerCase() : '';
   const allowlist = new Set<string>([
     ...DEFAULT_ADMIN_EMAILS,
     ...extraAdminEmails.map((e) => e.trim().toLowerCase()).filter(Boolean),
   ]);
 
-  if (normalizedEmail && allowlist.has(normalizedEmail) && principal.emailVerified) {
+  if (normalizedEmail && allowlist.has(normalizedEmail) && principal.emailVerified === true) {
     return 'SUPER_ADMIN';
   }
 
-  if (principal.tier === 'PREMIUM_INSTITUTIONAL' && principal.status === 'ACTIVE') {
+  if (isPremiumSubscriber(principal)) {
     return 'QUANT_ANALYST';
   }
 
@@ -106,7 +106,7 @@ export function buildRbacIdentity(
   const role = resolveRbacRoleFromPrincipal(principal, extraAdminEmails);
   const permissions = ROLE_PERMISSIONS[role];
   return {
-    authenticated: Boolean(principal?.authenticated && principal?.uid),
+    authenticated: role !== 'GUEST',
     uid: principal?.uid ?? null,
     email: principal?.email ?? null,
     role,

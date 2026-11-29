@@ -1,3 +1,4 @@
+import { isOtpChallengeBoundToPrincipal } from './src/lib/otpChallenge';
 import { probePublicSpotFeed } from './src/lib/publicSpotFeedProbeServer';
 import { verifySignedResearchAlert } from './src/lib/signedResearchAlertServer';
 import { ResearchAlertReplayStore } from './src/lib/researchAlertReplayStore';
@@ -1169,6 +1170,7 @@ const BOOT_ENV_PERSISTENCE = recordBootPresenceSnapshot({
 // Stored strictly as salted HMAC-SHA256 hashes (zero plaintext OTP retained in memory or logs)
 interface LiveOtpChallenge {
   id: string;
+  ownerUid: string;
   codeHash: string;
   recipient: string;
   createdAt: number;
@@ -12420,7 +12422,12 @@ async function startServer() {
   });
 
   // Interactive Live Switch 6-Digit Email OTP Challenge Endpoint
-  app.post('/api/security/live-otp/request', requireOperatorAuth, otpRequestRateLimit, requirePremiumSubscription('EXECUTION'), async (_req, res) => {
+  app.post('/api/security/live-otp/request', requireOperatorAuth, otpRequestRateLimit, requirePremiumSubscription('EXECUTION'), requireMasterControlOwner, async (req, res) => {
+    const principal = (req as express.Request & { subscriberPrincipal?: SubscriptionPrincipal }).subscriberPrincipal;
+    if (!principal || principal.authenticated !== true || typeof principal.uid !== 'string' || !principal.uid.trim()) {
+      return res.status(403).json({ok:false,code:'OTP_PRINCIPAL_REQUIRED'});
+    }
+    const ownerUid = principal.uid;
     const nowMs = Date.now();
     const lastIssuedAt = lastOtpIssuedAtByRecipient.get(OWNER_EMAIL) ?? null;
     const cooldown = checkResendCooldown({
@@ -12490,6 +12497,7 @@ async function startServer() {
     if (shouldApplyOtpResendCooldown(diagnosis.emailSent)) {
       liveOtpChallenges.set(challengeId, {
         id: challengeId,
+        ownerUid,
         codeHash,
         recipient: OWNER_EMAIL,
         createdAt: nowMs,
@@ -12498,7 +12506,7 @@ async function startServer() {
         used: false,
         attempts: 0,
         deliveryStatus: diagnosis.deliveryStatus,
-        providerError: emailRecord.providerError ?? null,
+        providerError: null,
       });
       lastOtpIssuedAtByRecipient.set(OWNER_EMAIL, nowMs);
       recordOtpAuditEntry(
@@ -12593,6 +12601,11 @@ async function startServer() {
       const otpCode = String(req.body?.otpCode || '');
       const safetyChecksCompleted = req.body?.safetyChecksCompleted === true;
       const challenge = liveOtpChallenges.get(challengeId);
+      const principal = (req as express.Request & { subscriberPrincipal?: SubscriptionPrincipal }).subscriberPrincipal;
+      if (!principal || (!hasConfiguredOperatorToken(req) && buildRbacIdentity(principal, extraAdminEmailsFromEnv).role !== 'SUPER_ADMIN') ||
+          !isOtpChallengeBoundToPrincipal(challenge?.ownerUid, principal)) {
+        return res.status(403).json({ok:false,code:'OTP_CHALLENGE_UNAVAILABLE',error:'Request a new challenge from the verified owner account.'});
+      }
 
       const phraseCheck = validateLiveSwitchChallenge({
         securityAnswer,

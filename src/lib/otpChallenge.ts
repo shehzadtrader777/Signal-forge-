@@ -247,3 +247,9 @@ export function evaluateLiveSwitchSafetyGate(
     reason: 'All authentication, OTP, and safety gates passed.',
   };
 }
+
+/** Challenge ownership is derived from the trusted server principal, never the request body. */
+export function isOtpChallengeBoundToPrincipal(ownerUid: unknown, principal: {authenticated: boolean; uid: string | null} | null | undefined): boolean {
+  return typeof ownerUid === 'string' && ownerUid.trim().length > 0 &&
+    principal?.authenticated === true && typeof principal.uid === 'string' && principal.uid === ownerUid;
+}

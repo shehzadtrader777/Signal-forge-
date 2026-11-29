@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   MAX_OTP_VERIFY_ATTEMPTS,
+  isOtpChallengeBoundToPrincipal,
   checkResendCooldown,
   classifyResendDeliveryResult,
   evaluateLiveSwitchSafetyGate,
@@ -124,4 +125,12 @@ test('unknown provider errors do not expose raw error details',()=>{
   const r=classifyResendDeliveryResult({resendApiKeyConfigured:true,senderAddress:'security@example.invalid',recipientEmail:'user@example.invalid',providerErrorMessage:'fixture private provider detail'});
   assert.equal(r.emailSent,false);
   assert.ok(!r.userMessage.includes('fixture private provider detail'));
+});
+
+test('OTP ownership requires the exact authenticated issuing identity',()=>{
+  assert.equal(isOtpChallengeBoundToPrincipal('owner-a',{authenticated:true,uid:'owner-a'}),true);
+  assert.equal(isOtpChallengeBoundToPrincipal('owner-a',{authenticated:true,uid:'owner-b'}),false);
+  assert.equal(isOtpChallengeBoundToPrincipal('owner-a',{authenticated:false,uid:'owner-a'}),false);
+  assert.equal(isOtpChallengeBoundToPrincipal(undefined,{authenticated:true,uid:'owner-a'}),false);
+  assert.equal(isOtpChallengeBoundToPrincipal(' ',{authenticated:true,uid:' '}),false);
 });
