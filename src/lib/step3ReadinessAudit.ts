@@ -460,11 +460,21 @@ export function evaluateExchangeDemoProbeOutcome(params: {
     realMoneyLocked: true,
     httpStatus: params.httpStatus,
     latencyMs: params.latencyMs,
-    summary: `EXCHANGE_DEMO_UNVERIFIED (${params.venue}): ${
-      errText || `External exchange returned HTTP ${params.httpStatus ?? 'unreachable'}`
-    }.`,
+    // Provider/transport errors may contain signed URLs or credential material.
+    // Expose only the classified status, never raw provider error text.
+    summary: `EXCHANGE_DEMO_UNVERIFIED (${params.venue}): ${blockerCode} (HTTP ${params.httpStatus ?? 'unreachable'}).`,
     checkedAtIso,
   };
+}
+
+/** A demo handshake is point-in-time evidence, not a permanent connection or an order fill. */
+export const EXCHANGE_DEMO_PROBE_MAX_AGE_MS = 5 * 60 * 1000;
+export function getCurrentExchangeDemoProbe(probe: ExchangeDemoProbeResult | null, nowMs = Date.now()): ExchangeDemoProbeResult | null {
+  if (!probe || !Number.isFinite(nowMs)) return null;
+  const checked = Date.parse(probe.checkedAtIso);
+  if (!Number.isFinite(checked) || checked > nowMs || nowMs - checked >= EXCHANGE_DEMO_PROBE_MAX_AGE_MS) return null;
+  if (probe.status === 'EXCHANGE_DEMO_VERIFIED' && (!probe.credentialsPresent || !probe.externalAuthConfirmed || probe.realMoneyLocked !== true || probe.blockerCode !== 'NONE' || probe.httpStatus === null || probe.httpStatus < 200 || probe.httpStatus >= 300 || !Number.isFinite(probe.httpStatus))) return null;
+  return probe;
 }
 
 // ---------------------------------------------------------------------------

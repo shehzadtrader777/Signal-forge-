@@ -101,6 +101,7 @@ import {
   computeSaltedOtpHash,
   createSanitizedOtpAuditEntry,
   evaluateExchangeDemoProbeOutcome,
+  getCurrentExchangeDemoProbe,
   resolvePlatformOperationalStatuses,
   shouldApplyOtpResendCooldown,
   verifySaltedOtpHash,
@@ -11090,6 +11091,7 @@ async function startServer() {
         const sign = crypto.createHmac('sha256', apiSecret).update(prehash).digest('base64');
         const response = await fetch(endpoint, {
           method: 'GET',
+          redirect: 'error', // never forward signed demo credentials to another URL
           headers: {
             'OK-ACCESS-KEY': apiKey,
             'OK-ACCESS-SIGN': sign,
@@ -11166,6 +11168,7 @@ async function startServer() {
       const signature = crypto.createHmac('sha256', apiSecret).update(query).digest('hex');
       const response = await fetch(`${endpoint}?${query}&signature=${signature}`, {
         method: 'GET',
+        redirect: 'error', // never forward signed demo credentials to another URL
         headers: {
           'X-MBX-APIKEY': apiKey,
         },
@@ -11217,9 +11220,14 @@ async function startServer() {
   app.get('/api/step3/readiness', async (req, res) => {
     const maint = getActiveMaintenanceState();
     const maintenanceActive = maint.state !== 'NORMAL';
+    const now = Date.now();
+    const currentDemoProbes = {
+      OKX_DEMO: getCurrentExchangeDemoProbe(lastExchangeDemoProbes.OKX_DEMO, now),
+      BINANCE_TESTNET: getCurrentExchangeDemoProbe(lastExchangeDemoProbes.BINANCE_TESTNET, now),
+    };
     const exchangeDemoVerifiedConnected = Boolean(
-      lastExchangeDemoProbes.OKX_DEMO?.status === 'EXCHANGE_DEMO_VERIFIED' ||
-        lastExchangeDemoProbes.BINANCE_TESTNET?.status === 'EXCHANGE_DEMO_VERIFIED'
+      currentDemoProbes.OKX_DEMO?.status === 'EXCHANGE_DEMO_VERIFIED' ||
+        currentDemoProbes.BINANCE_TESTNET?.status === 'EXCHANGE_DEMO_VERIFIED'
     );
     const operationalStatus = resolvePlatformOperationalStatuses({
       appOnline: true,
@@ -11271,7 +11279,7 @@ async function startServer() {
         optionalIntegrationsConfiguredCount: envAudit.optionalIntegrationsConfigured.length,
         optionalIntegrationsDisabledCount: envAudit.optionalIntegrationsDisabled.length,
       },
-      exchangeDemoProbes: lastExchangeDemoProbes,
+      exchangeDemoProbes: currentDemoProbes,
       channels: {
         personalAdminTelegramConfigured: Boolean(tgCfg.botTokenValid && tgCfg.devChatIdValid),
         publicTelegramChannelConfigured: Boolean(tgCfg.botTokenValid && tgCfg.publicChatIdValid),

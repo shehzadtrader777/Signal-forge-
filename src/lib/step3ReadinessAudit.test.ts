@@ -7,6 +7,8 @@ import {
   computeSaltedOtpHash,
   createSanitizedOtpAuditEntry,
   evaluateExchangeDemoProbeOutcome,
+  getCurrentExchangeDemoProbe,
+  EXCHANGE_DEMO_PROBE_MAX_AGE_MS,
   resolvePlatformOperationalStatuses,
   shouldApplyOtpResendCooldown,
   verifySaltedOtpHash,
@@ -334,5 +336,29 @@ describe('Step 3 — Unambiguous Trading Status & Environment Clarity', () => {
     assert.equal(maintDemo.activeTradingLabel, 'EXCHANGE DEMO CONNECTED');
     assert.equal(maintDemo.maintenanceLabel, 'MAINTENANCE ACTIVE');
     assert.equal(maintDemo.liveTradingLabel, 'LIVE TRADING LOCKED');
+  });
+});
+
+
+describe('Demo verification freshness and diagnostic hygiene', () => {
+  const now=1_800_000_000_000;
+  const input={venue:'BINANCE_TESTNET' as const,endpointChecked:'https://testnet.binance.vision/api/v3/account',credentialsPresent:true,isDemoEndpoint:true,httpStatus:200,externalAuthConfirmed:true,latencyMs:100,nowMs:now};
+  it('expires handshake evidence and rejects future or malformed evidence',()=>{
+    const probe=evaluateExchangeDemoProbeOutcome(input);
+    assert.equal(getCurrentExchangeDemoProbe(probe,now),probe);
+    assert.equal(getCurrentExchangeDemoProbe(probe,now+EXCHANGE_DEMO_PROBE_MAX_AGE_MS-1),probe);
+    assert.equal(getCurrentExchangeDemoProbe(probe,now+EXCHANGE_DEMO_PROBE_MAX_AGE_MS),null);
+    assert.equal(getCurrentExchangeDemoProbe(probe,now-1),null);
+    assert.equal(getCurrentExchangeDemoProbe({...probe,checkedAtIso:'invalid'},now),null);
+    assert.equal(getCurrentExchangeDemoProbe({...probe,externalAuthConfirmed:false},now),null);
+    assert.equal(getCurrentExchangeDemoProbe({...probe,httpStatus:NaN},now),null);
+    assert.equal(getCurrentExchangeDemoProbe(null,now),null);
+  });
+  it('does not echo provider error bodies or signed URL details',()=>{
+    const marker='private-diagnostic-test-marker';
+    const probe=evaluateExchangeDemoProbeOutcome({...input,httpStatus:401,externalAuthConfirmed:false,errorDetail:marker});
+    assert.equal(probe.blockerCode,'EXCHANGE_AUTH_REJECTED');
+    assert.equal(probe.summary.includes(marker),false);
+    assert.match(probe.summary,/EXCHANGE_AUTH_REJECTED/);
   });
 });
