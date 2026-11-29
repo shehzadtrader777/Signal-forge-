@@ -1,3 +1,5 @@
+import { CoinMark, SignalTimeMetadata } from '../components/SignalTimeMetadata';
+import type { SignalAgeFilter, SignalTimeframeFilter } from '../lib/signalTimeMetadata';
 import { HISTORY_EXIT_LABELS } from '../lib/historyExitClassification';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
@@ -91,6 +93,8 @@ export function SignalHistory() {
   const [filters, setFilters] = useState<SignalHistoryFilterConfig>(
     DEFAULT_SIGNAL_HISTORY_FILTERS
   );
+  const [historyNow,setHistoryNow]=useState(()=>Date.now());
+  useEffect(()=>{const timer=window.setInterval(()=>setHistoryNow(Date.now()),15000);return()=>window.clearInterval(timer);},[]);
   const [showAllRows, setShowAllRows] = useState(false);
   const [inspectedRecord, setInspectedRecord] = useState<UnifiedSignalAuditRecord | null>(null);
   const [includeSimulatedBenchmarks, setIncludeSimulatedBenchmarks] = useState(false);
@@ -141,12 +145,12 @@ export function SignalHistory() {
   );
 
   const filteredRecords = useMemo(
-    () => filterSignalHistory(allRecords, filters),
-    [allRecords, filters]
+    () => filterSignalHistory(allRecords, filters, historyNow),
+    [allRecords, filters, historyNow]
   );
 
-  const exitCountsBase = useMemo(() => filterSignalHistory(allRecords,{...filters,exitFilter:'ALL'}),[allRecords,filters]);
-  const featureCountsBase = useMemo(() => filterSignalHistory(allRecords,{...filters,featureFilter:'ALL'}),[allRecords,filters]);
+  const exitCountsBase = useMemo(() => filterSignalHistory(allRecords,{...filters,exitFilter:'ALL'},historyNow),[allRecords,filters,historyNow]);
+  const featureCountsBase = useMemo(() => filterSignalHistory(allRecords,{...filters,featureFilter:'ALL'},historyNow),[allRecords,filters,historyNow]);
   const metrics = useMemo(
     () => computeHistoryPerformanceMetrics(filteredRecords),
     [filteredRecords]
@@ -169,7 +173,7 @@ export function SignalHistory() {
     filters.originGroup === 'ALL' &&
     filters.status === 'ALL' &&
     filters.direction === 'ALL' &&
-    filters.minConfidence === 0 &&
+    filters.minConfidence === 0 && (filters.timeframeFilter??'ALL')==='ALL' && (filters.ageFilter??'ALL')==='ALL' &&
     (filters.exitFilter ?? 'ALL') === 'ALL' && (filters.featureFilter ?? 'ALL') === 'ALL';
 
   const handleExportCsv = () => {
@@ -492,6 +496,10 @@ export function SignalHistory() {
           )}
         </div>
 
+        <div className="flex flex-wrap gap-3 text-xs text-slate-300">
+          <label>Analysis timeframe <select value={filters.timeframeFilter??'ALL'} onChange={e=>setFilters(p=>({...p,timeframeFilter:e.target.value as SignalTimeframeFilter}))} className="rounded border border-slate-700 bg-[#0d1323] p-2"><option value="ALL">All</option>{['15m','1h','4h','1d','UNKNOWN'].map(tf=><option key={tf} value={tf}>{tf.toUpperCase()}</option>)}</select></label>
+          <label>Generated / opened age <select value={filters.ageFilter??'ALL'} onChange={e=>setFilters(p=>({...p,ageFilter:e.target.value as SignalAgeFilter}))} className="rounded border border-slate-700 bg-[#0d1323] p-2"><option value="ALL">Any time</option><option value="15M">Last 15m</option><option value="1H">Last 1h</option><option value="24H">Last 24h</option><option value="7D">Last 7 days</option><option value="30D">Last 30 days</option></select></label>
+        </div>
         <div className="space-y-2" aria-label="Trade result quick filters">
           <p className="text-[11px] text-slate-400">Exit reason · counts within other active filters. Executed positions and tracked signals are distinct audit records, not a single trade count.</p>
           <div className="flex flex-wrap gap-2" role="group" aria-label="Exit reason">
@@ -693,6 +701,7 @@ export function SignalHistory() {
                     <tr key={row.id} className="hover:bg-[#0d1323]/70 transition-colors">
                       <td className="px-4 py-3 text-slate-400 whitespace-nowrap">
                         <div>{row.timestamp}</div>
+                        {row.signalTimeIso&&<SignalTimeMetadata timeframe={row.timeframe} timestamp={row.signalTimeIso} kind={row.origin==='EXECUTED_ORDER'?'Opened':'Generated'}/>}
                         <div className="text-[10px] font-sans text-slate-500">{row.session}</div>
                       </td>
                       <td className="px-3 py-3 font-sans whitespace-nowrap">
@@ -702,7 +711,7 @@ export function SignalHistory() {
                         </div>
                       </td>
                       <td className="px-3 py-3 whitespace-nowrap">
-                        <div className="font-bold text-white">{row.symbol}</div>
+                        <div className="flex items-center gap-2 font-bold text-white"><CoinMark symbol={row.symbol}/>{row.symbol}</div>
                         <span
                           className={`inline-flex items-center gap-0.5 text-[11px] font-bold ${
                             isBuy ? 'text-emerald-400' : 'text-rose-400'

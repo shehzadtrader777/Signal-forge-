@@ -1,3 +1,4 @@
+import { matchesSignalTimeframe, matchesSignalAge, type SignalTimeframeFilter, type SignalAgeFilter } from './signalTimeMetadata';
 import { classifyPositionHistory, classifyPinnedHistory, classifyBacktestHistory, type HistoryExitReason } from './historyExitClassification';
 import {
   getGlobalPastSignalsHistory,
@@ -22,6 +23,7 @@ export type SignalHistoryOutcome = 'WIN' | 'LOSS' | 'ACTIVE';
 export interface UnifiedSignalAuditRecord {
   id: string;
   timestamp: string;
+  signalTimeIso?: string;
   symbol: string;
   coinName: string;
   direction: 'BUY' | 'SELL';
@@ -55,6 +57,8 @@ export interface SignalHistoryFilterConfig {
   status: 'ALL' | SignalHistoryOutcome;
   direction: 'ALL' | 'BUY' | 'SELL';
   minConfidence: number;
+  timeframeFilter?: SignalTimeframeFilter;
+  ageFilter?: SignalAgeFilter;
   exitFilter?: 'ALL' | HistoryExitReason;
   featureFilter?: 'ALL' | 'HEDGE' | 'TP1' | 'TP2' | 'TP3';
 }
@@ -65,6 +69,8 @@ export const DEFAULT_SIGNAL_HISTORY_FILTERS: SignalHistoryFilterConfig = {
   status: 'ALL',
   direction: 'ALL',
   minConfidence: 0,
+  timeframeFilter: 'ALL',
+  ageFilter: 'ALL',
   exitFilter: 'ALL',
   featureFilter: 'ALL',
 };
@@ -217,6 +223,7 @@ export function buildUnifiedSignalHistory(input: {
     pushUnique({
       id: `exec_${pos.id}`,
       timestamp: formatIsoCompact(pos.closedAt || pos.openedAt),
+      signalTimeIso: pos.openedAt,
       symbol: pos.symbol,
       coinName: findCoinName(pos.symbol),
       direction: pos.direction,
@@ -226,7 +233,7 @@ export function buildUnifiedSignalHistory(input: {
           ? `Executed Futures (${pos.leverage ?? 1}x)`
           : 'Executed Spot (1x)',
       session: pos.mode,
-      timeframe: 'LIVE',
+      timeframe: 'UNKNOWN',
       entryPrice: pos.entryPrice,
       exitOrMarkPrice: markPrice,
       stopLoss: pos.trailingStopLoss,
@@ -267,13 +274,14 @@ export function buildUnifiedSignalHistory(input: {
     pushUnique({
       id: `pin_${sig.id}_${sig.symbol}`,
       timestamp: formatIsoCompact(pin.resolvedAt || pin.pinnedAt),
+      signalTimeIso: sig.generatedAt,
       symbol: sig.symbol,
       coinName: sig.coinName,
       direction: sig.direction,
       origin: 'LIVE_PINNED',
       moduleLabel: sig.smc ? 'Live SMC · Pinned' : 'Live AI Engine · Pinned',
       session: sig.smc?.sessionStatus.session || 'Live 24/7',
-      timeframe: 'LIVE',
+      timeframe: sig.analysisTimeframe ?? 'UNKNOWN',
       entryPrice: sig.entryPrice,
       exitOrMarkPrice: exitOrMark,
       stopLoss: pin.trailingStopLoss,
@@ -337,10 +345,13 @@ export function matchesHistoryFeature(record: UnifiedSignalAuditRecord, feature:
 
 export function filterSignalHistory(
   records: UnifiedSignalAuditRecord[],
-  filters: SignalHistoryFilterConfig
+  filters: SignalHistoryFilterConfig,
+  now=Date.now()
 ): UnifiedSignalAuditRecord[] {
   const q = filters.search.trim().toLowerCase();
   return records.filter((rec) => {
+    if (!matchesSignalTimeframe(rec.timeframe,filters.timeframeFilter)) return false;
+    if (!matchesSignalAge(rec.signalTimeIso,filters.ageFilter,now)) return false;
     if (rec.confidence < filters.minConfidence) return false;
     if (filters.direction !== 'ALL' && rec.direction !== filters.direction) return false;
     if (filters.status !== 'ALL' && rec.status !== filters.status) return false;
@@ -576,6 +587,7 @@ export function signalHistoryToCsv(records: UnifiedSignalAuditRecord[]): string 
     'Hedge',
     'HighestRecordedTP',
     'RecordOrigin',
+    'SignalGeneratedOrOpenedUTC',
   ].join(',');
 
   const lines = records.map((r) =>
@@ -599,6 +611,7 @@ export function signalHistoryToCsv(records: UnifiedSignalAuditRecord[]): string 
       r.hedge === true ? 'YES' : 'NOT_RECORDED',
       r.highestTpHit ?? '',
       r.origin,
+      r.signalTimeIso ?? '',
     ].join(',')
   );
 

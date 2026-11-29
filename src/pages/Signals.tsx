@@ -1,3 +1,4 @@
+import { CoinMark, SignalTimeMetadata } from '../components/SignalTimeMetadata';
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
@@ -697,12 +698,13 @@ export function Signals() {
                             Skeptic: {setup.plan.skeptic.verdict}
                           </span>
                         </div>
-                        <div className="mt-1 flex items-baseline gap-2">
+                        <div className="mt-1 flex items-center gap-2"><CoinMark symbol={setup.symbol}/>
                           <h3 className="font-display text-xl font-bold text-white tracking-tight">
                             {setup.symbol}
                           </h3>
                           <span className="text-xs text-slate-400">{setup.coinName}</span>
                         </div>
+                        <SignalTimeMetadata timeframe={setup.analysisTimeframe} timestamp={setup.evaluatedAt} kind="Evaluated"/>
                       </div>
 
                       <div className="flex items-center gap-2.5 font-mono tabular-nums shrink-0">
