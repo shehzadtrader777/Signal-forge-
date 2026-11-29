@@ -28,6 +28,7 @@ try {
       await page.goto(base+'/',{waitUntil:'domcontentloaded'});
       await page.getByTestId('public-home-page').waitFor({state:'visible',timeout:30000});
       await page.getByRole('heading',{level:1}).first().waitFor({state:'visible'});
+      await page.getByTestId('app-navbar').getByTestId('forge-brand-mark').waitFor({state:'visible'});
     });
     await check('login navigation',async()=>{
       await page.getByTestId('public-login-cta').click();
@@ -40,7 +41,18 @@ try {
       await page.getByTestId('public-home-page').waitFor({timeout:30000});
     });
     await check('pricing route',async()=>{
+      await page.goto(base+'/welcome',{waitUntil:'domcontentloaded'});
+      const mark=page.getByTestId('forge-brand-mark');
+      await mark.waitFor({state:'visible'});
+      await page.getByRole('button',{name:'Dark Forge',exact:true}).click();
+      const readPalette=()=>mark.evaluate(el=>['.forge-brand-surface','.forge-brand-ink','.forge-brand-trace'].map((s,i)=>getComputedStyle(el.querySelector(s))[i===0?'fill':'stroke']));
+      const dark=await readPalette();
+      await page.getByRole('button',{name:'Light Forge',exact:true}).click();
+      const light=await readPalette();
+      assert.deepEqual(dark,['rgb(34, 36, 38)','rgb(246, 241, 233)','rgb(210, 166, 106)']);
+      assert.deepEqual(light,['rgb(252, 250, 246)','rgb(38, 40, 42)','rgb(131, 89, 46)']);
       await page.goto(base+'/pricing',{waitUntil:'domcontentloaded'});
+      await page.getByTestId('forge-brand-mark').waitFor({state:'visible'});
       await page.getByRole('heading',{name:'A workspace that grows with you.'}).waitFor({timeout:30000});
     });
     await check('unknown route recovery',async()=>{

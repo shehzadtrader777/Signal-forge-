@@ -1,3 +1,4 @@
+import { ForgeBrandMark } from './ForgeBrandMark';
 import { useMemo } from 'react';
 import { Link, NavLink, useNavigate } from 'react-router-dom';
 import { Menu } from 'lucide-react';
@@ -73,7 +74,7 @@ export function Navbar({ onOpenSideMenu }: NavbarProps) {
             to="/"
             className="flex items-center gap-2.5 whitespace-nowrap shrink-0 text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3b82f6] rounded-md"
           >
-            <img src="/signal-forge-mark.svg" alt="" width="34" height="34" className="h-8 w-8 shrink-0" />
+            <ForgeBrandMark className="h-8 w-8" />
             <span className="font-display text-lg font-bold tracking-tight text-white">
               Signal Forge
             </span>

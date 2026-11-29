@@ -1,3 +1,4 @@
+import { ForgeBrandMark } from '../components/ForgeBrandMark';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Activity, ArrowUpRight, BarChart3, Blocks, ChartCandlestick, LockKeyhole, MoveRight, Palette, ShieldCheck, SlidersHorizontal, Sparkles, Wallet } from 'lucide-react';
@@ -18,7 +19,7 @@ export function PremiumLanding() {
     <div className="neo-page" data-neo-theme={theme}>
       <div className="neo-container">
         <header className="neo-topbar" aria-label="Welcome navigation">
-          <Link to="/welcome" className="neo-brand"><img src="/signal-forge-mark.svg" alt="" width="34" height="34" className="inline-block align-middle" /> Signal Forge</Link>
+          <Link to="/welcome" className="neo-brand"><ForgeBrandMark className="h-[34px] w-[34px]" /> Signal Forge</Link>
           <div className="neo-theme-switch" role="group" aria-label="Appearance"><button type="button" aria-pressed={theme === "dark"} onClick={() => changeTheme("dark")}>Dark Forge</button><button type="button" aria-pressed={theme === "light"} onClick={() => changeTheme("light")}>Light Forge</button></div>
           <nav className="neo-toplinks" aria-label="Landing links">
             <a href="#features">Features</a>

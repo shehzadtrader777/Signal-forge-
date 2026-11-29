@@ -1,3 +1,4 @@
+import { ForgeBrandMark } from '../components/ForgeBrandMark';
 import { Link } from 'react-router-dom';
 import { ArrowRight, CheckCircle2, LockKeyhole, ShieldCheck, Sparkles } from 'lucide-react';
 import '../styles/neoPremium.css';
@@ -13,7 +14,7 @@ export function PlansPreview() {
     <div className="neo-page" data-neo-theme="stone">
       <div className="neo-container">
         <header className="neo-topbar" aria-label="Plans navigation">
-          <Link to="/welcome" className="neo-brand"><img src="/signal-forge-mark.svg" alt="" width="34" height="34" className="inline-block align-middle" /> Signal Forge</Link>
+          <Link to="/welcome" className="neo-brand"><ForgeBrandMark className="h-[34px] w-[34px]" /> Signal Forge</Link>
           <nav className="neo-toplinks" aria-label="Plans links">
             <Link className="neo-mobile-visible" to="/welcome">Overview</Link>
             <Link to="/welcome#roadmap">Roadmap</Link>

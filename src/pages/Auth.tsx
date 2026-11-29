@@ -1,3 +1,4 @@
+import { ForgeBrandMark } from '../components/ForgeBrandMark';
 import { useState } from 'react';
 import { Copy, CheckCircle2 } from 'lucide-react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
@@ -99,7 +100,7 @@ export function Auth() {
         {user && (
           <div className="rounded-xl border border-cyan-500/30 bg-cyan-500/5 p-4">
             <div className="flex items-center gap-2">
-              <img src="/signal-forge-mark.svg" alt="" className="h-9 w-9" />
+              <ForgeBrandMark className="h-9 w-9" />
               <div><p className="text-[11px] font-semibold uppercase tracking-widest text-cyan-300">Signal Forge ID</p>
                 <p className="text-xs text-slate-400">Permanent account reference</p></div>
             </div>
