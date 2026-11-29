@@ -1,3 +1,5 @@
+import { ScopedDemoAccountRegistry } from './src/lib/scopedDemoAccountRegistryServer';
+import { preflightAccountSelection } from './src/lib/scopedExchangeAccount';
 import { isOtpChallengeBoundToPrincipal } from './src/lib/otpChallenge';
 import { probePublicSpotFeed } from './src/lib/publicSpotFeedProbeServer';
 import { verifySignedResearchAlert } from './src/lib/signedResearchAlertServer';
@@ -12353,6 +12355,41 @@ async function startServer() {
       };
     });
   }
+
+  // Read-only staging account inventory and selection preflight. No credentials or execution mutation.
+  let scopedDemoRegistry: ScopedDemoAccountRegistry | null = null;
+  async function scopedAccountPrincipal(req: express.Request) {
+    const token = extractFirebaseIdTokenFromRequest(req);
+    const verified = token ? await verifyFirebaseIdToken(token) : null;
+    return verified?.emailVerified === true && typeof verified.uid === 'string' && verified.uid.trim() ? verified.uid : null;
+  }
+  function getScopedDemoRegistry() {
+    scopedDemoRegistry ??= new ScopedDemoAccountRegistry(path.resolve(process.cwd(), '.data', 'scoped-demo-accounts.sqlite'));
+    return scopedDemoRegistry;
+  }
+  app.get('/api/exchanges/accounts', async (req, res) => {
+    if (process.env.FORGE_SCOPED_ACCOUNT_PREFLIGHT_ENABLED !== 'true') return res.status(503).json({ok:false,code:'ACCOUNT_PREFLIGHT_DISABLED'});
+    const uid = await scopedAccountPrincipal(req);
+    if (!uid) return res.status(401).json({ok:false,code:'VERIFIED_ACCOUNT_REQUIRED'});
+    try {
+      const accounts = getScopedDemoRegistry().listForOwner(uid).map(a=>({id:a.id,exchange:a.exchange,environment:a.environment,sandboxVerified:a.sandboxVerified}));
+      return res.json({ok:true,accounts,executionAllowed:false});
+    } catch { return res.status(503).json({ok:false,code:'ACCOUNT_REGISTRY_UNAVAILABLE'}); }
+  });
+  app.post('/api/exchanges/accounts/preflight', createRateLimiter('scoped_account_preflight', 30, 60_000), async (req,res) => {
+    if (process.env.FORGE_SCOPED_ACCOUNT_PREFLIGHT_ENABLED !== 'true') return res.status(503).json({ok:false,code:'ACCOUNT_PREFLIGHT_DISABLED',executionAllowed:false});
+    const uid = await scopedAccountPrincipal(req);
+    if (!uid) return res.status(401).json({ok:false,code:'VERIFIED_ACCOUNT_REQUIRED',executionAllowed:false});
+    const {mode,exchange,accountId} = req.body ?? {};
+    if ((mode!=='PAPER' && mode!=='DEMO' && mode!=='LIVE') ||
+        (exchange!==null && !['BINANCE','BYBIT','OKX','KRAKEN'].includes(exchange)) ||
+        (accountId!==null && typeof accountId!=='string')) return res.status(400).json({ok:false,code:'INVALID_SELECTION',executionAllowed:false});
+    try {
+      const rows = mode==='DEMO' ? getScopedDemoRegistry().listForOwner(uid) : [];
+      const selection = preflightAccountSelection(uid,mode,exchange,accountId,rows);
+      return res.status(selection.ok ? 200 : 403).json({...selection,executionAllowed:false,selectionApplied:false});
+    } catch { return res.status(503).json({ok:false,code:'ACCOUNT_REGISTRY_UNAVAILABLE',executionAllowed:false}); }
+  });
 
   app.get('/api/exchanges/control-center', (_req, res) => {
     const otpReadiness = evaluateOtpProviderReadiness({
