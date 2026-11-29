@@ -51,11 +51,17 @@ export const UNAUTHENTICATED_PRINCIPAL: SubscriptionPrincipal = Object.freeze({
   planLabel: 'Guest Read-Only',
 });
 
+/** Preserve explicitly non-expiring trusted grants; reject malformed dates or clock values. */
+export function isEntitlementCurrent(expiresAtMs: number | null, nowMs: number): boolean {
+  return Number.isFinite(nowMs) && nowMs > 0 &&
+    (expiresAtMs === null || (Number.isFinite(expiresAtMs) && expiresAtMs > nowMs));
+}
+
 export function isPremiumSubscriber(
   principal: SubscriptionPrincipal | null | undefined,
   nowMs = Date.now()
 ): boolean {
-  if (!principal || !principal.authenticated || !principal.uid || !principal.emailVerified) {
+  if (!principal || principal.authenticated !== true || typeof principal.uid !== 'string' || !principal.uid.trim() || principal.emailVerified !== true) {
     return false;
   }
   if (principal.tier !== 'PREMIUM_INSTITUTIONAL') {
@@ -64,7 +70,7 @@ export function isPremiumSubscriber(
   if (principal.status !== 'ACTIVE') {
     return false;
   }
-  if (principal.expiresAtMs !== null && principal.expiresAtMs <= nowMs) {
+  if (!isEntitlementCurrent(principal.expiresAtMs, nowMs)) {
     return false;
   }
   return true;
@@ -87,7 +93,7 @@ export function evaluateSubscriptionGate(
     };
   }
 
-  if (!principal || !principal.authenticated || !principal.uid) {
+  if (!principal || principal.authenticated !== true || typeof principal.uid !== 'string' || !principal.uid.trim()) {
     return {
       allowed: false,
       capability,
@@ -99,7 +105,7 @@ export function evaluateSubscriptionGate(
     };
   }
 
-  if (!principal.emailVerified) {
+  if (principal.emailVerified !== true) {
     return {
       allowed: false,
       capability,
@@ -135,13 +141,13 @@ export function evaluateSubscriptionGate(
     };
   }
 
-  if (principal.expiresAtMs !== null && principal.expiresAtMs <= nowMs) {
+  if (!isEntitlementCurrent(principal.expiresAtMs, nowMs)) {
     return {
       allowed: false,
       capability,
       code: 'SUBSCRIPTION_EXPIRED',
       httpStatus: 403,
-      reason: `Premium subscription expired at ${new Date(principal.expiresAtMs).toISOString()}; ${capability} controls locked.`,
+      reason: `Premium subscription is expired or has invalid timing; ${capability} controls locked.`,
       remediation: 'Renew Premium Institutional subscription to restore access.',
       lockedControls: PRIVILEGED_CAPABILITIES,
     };
@@ -188,7 +194,7 @@ export function maskPrincipalSummary(principal: SubscriptionPrincipal): {
     tier: principal.tier,
     status: principal.status,
     expiresAtIso:
-      principal.expiresAtMs !== null ? new Date(principal.expiresAtMs).toISOString() : null,
+      principal.expiresAtMs !== null && Number.isFinite(principal.expiresAtMs) && Math.abs(principal.expiresAtMs) <= 8.64e15 ? new Date(principal.expiresAtMs).toISOString() : null,
     entitlementId: principal.entitlementId,
     planLabel: principal.planLabel,
     premiumUnlocked: unlocked,
