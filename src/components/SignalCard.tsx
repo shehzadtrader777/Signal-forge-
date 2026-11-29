@@ -1,3 +1,4 @@
+import { CoinMark, SignalTimeMetadata } from './SignalTimeMetadata';
 import { memo } from 'react';
 import { ArrowDownRight, ArrowUpRight, Calculator, Expand, Lock, Star, Zap } from 'lucide-react';
 import { motion } from 'motion/react';
@@ -132,11 +133,12 @@ export const SignalCard = memo(function SignalCard({
               onClick={() => setSelectedSymbol(signal.symbol)}
               className="mt-0.5 font-display text-base font-bold text-white hover:text-[#3b82f6] transition-colors text-left cursor-pointer truncate block max-w-full"
             >
-              {signal.coinName}{' '}
+              <span className="inline-flex items-center gap-2"><CoinMark symbol={signal.symbol}/><span>{signal.coinName}</span></span>{' '}
               <span className="font-mono text-xs font-medium text-slate-400">
                 ({signal.symbol})
               </span>
             </button>
+            <SignalTimeMetadata timeframe={signal.analysisTimeframe} timestamp={signal.generatedAt}/>
           </div>
 
           <div className="flex items-center gap-1.5 shrink-0">

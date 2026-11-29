@@ -1,3 +1,4 @@
+import { inferSignalTimeframe, matchesSignalTimeframe, matchesSignalAge, type SignalTimeframeFilter, type SignalAgeFilter } from '../lib/signalTimeMetadata';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Eye, Lock, RefreshCw, Wrench } from 'lucide-react';
@@ -292,7 +293,7 @@ export function Dashboard() {
         patternResultToTradingSignal(pat, c, newsItems, signalTickers[pat.symbol])
       );
     }
-    return list;
+    return list.map(signal=>({...signal,analysisTimeframe:signal.analysisTimeframe??inferSignalTimeframe(liveCandlesMap[signal.symbol]??[])}));
   }, [
     topSignals,
     activeSmcAnalysis,
@@ -635,6 +636,10 @@ export function Dashboard() {
     [pinnedSignals]
   );
 
+  const [cardTimeframe,setCardTimeframe]=useState<SignalTimeframeFilter>('ALL');
+  const [cardAge,setCardAge]=useState<SignalAgeFilter>('ALL');
+  const [cardNow,setCardNow]=useState(()=>Date.now());
+  useEffect(()=>{const timer=window.setInterval(()=>setCardNow(Date.now()),15000);return()=>window.clearInterval(timer);},[]);
   const displayedSignalCards = useMemo(() => {
     const items: Array<{ signal: TradingSignal; record: (typeof pinnedSignals)[number] | undefined }> =
       pinnedSignals.map((rec) => ({ signal: rec.signal, record: rec }));
@@ -650,6 +655,7 @@ export function Dashboard() {
 
     return items.slice(0, MAX_PINNED_SIGNALS);
   }, [pinnedSignals, combinedCandidateSignals]);
+  const timeFilteredCards=displayedSignalCards.filter(item=>matchesSignalTimeframe(item.signal.analysisTimeframe,cardTimeframe)&&matchesSignalAge(item.signal.generatedAt,cardAge,cardNow));
 
   return (
     <div>
@@ -786,7 +792,7 @@ export function Dashboard() {
                 <h2 className="mt-0.5 font-display text-2xl font-bold text-white tracking-tight flex items-center gap-2">
                   <Lock className="h-5 w-5 text-cyan-400 shrink-0" aria-hidden="true" />
                   <span>
-                    Active Top {Math.max(MIN_PINNED_SIGNALS, displayedSignalCards.length)} Pre-Pump &amp; AI Signals ({timeframe})
+                    {timeFilteredCards.length} Pre-Pump &amp; AI Signals · Scan {timeframe}
                   </span>
                 </h2>
               </div>
@@ -813,11 +819,13 @@ export function Dashboard() {
               </div>
             </div>
 
+            <div className="flex flex-wrap items-center gap-3 text-xs text-slate-300"><label>Analysis timeframe <select value={cardTimeframe} onChange={e=>setCardTimeframe(e.target.value as SignalTimeframeFilter)} className="rounded border border-slate-700 bg-[#0d1527] p-2"><option value="ALL">All</option>{['15m','1h','4h','1d','UNKNOWN'].map(tf=><option key={tf} value={tf}>{tf.toUpperCase()}</option>)}</select></label><label>Signal age <select value={cardAge} onChange={e=>setCardAge(e.target.value as SignalAgeFilter)} className="rounded border border-slate-700 bg-[#0d1527] p-2"><option value="ALL">Any time</option><option value="15M">Last 15m</option><option value="1H">Last 1h</option><option value="24H">Last 24h</option><option value="7D">Last 7 days</option><option value="30D">Last 30 days</option></select></label></div>
+            {!timeFilteredCards.length&&<p className="text-xs text-slate-400">No signals match these time filters.</p>}
             <div
               data-testid="active-signals-grid"
               className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4"
             >
-              {displayedSignalCards.map((item, idx) => (
+              {timeFilteredCards.map((item, idx) => (
                 <SignalCard
                   key={`${item.signal.symbol}_${item.signal.direction}`}
                   signal={item.signal}
