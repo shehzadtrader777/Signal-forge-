@@ -1,7 +1,7 @@
 name: Firebase Rules Emulator Isolation
 on:
   push:
-    branches: [reconciliation/studio-2026-11-27]
+    branches: [reconciliation/studio-2026-11-27, design/demo-review-2026-11-29]
   pull_request:
     branches: [main, master]
 permissions:
