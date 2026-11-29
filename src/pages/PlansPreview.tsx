@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ForgeBrandMark } from '../components/ForgeBrandMark';
 import { Link } from 'react-router-dom';
 import { ArrowRight, ChevronLeft, ChevronRight, CheckCircle2, LockKeyhole, ShieldCheck, Sparkles } from 'lucide-react';
@@ -16,13 +16,20 @@ export function PlansPreview() {
     setTheme(next);
     try { localStorage.setItem('signal-forge-public-theme', next); } catch { /* storage unavailable */ }
   };
+  useEffect(() => {
+    const track = rail.current;
+    const card = track?.children[1] as HTMLElement | undefined;
+    if (!track || !card || track.scrollWidth <= track.clientWidth + 1) return;
+    const left = track.scrollLeft + card.getBoundingClientRect().left - track.getBoundingClientRect().left - (track.clientWidth - card.offsetWidth) / 2;
+    track.scrollTo({ left: Math.max(0, left), behavior: 'instant' });
+  }, []);
   const movePlan = (index: number) => {
     const next = Math.min(2, Math.max(0, index));
     setActivePlan(next);
     const track = rail.current;
     const card = track?.children[next] as HTMLElement | undefined;
-    if (track && card) {
-      const left = card.offsetLeft - track.offsetLeft - (track.clientWidth - card.offsetWidth) / 2;
+    if (track && card && track.scrollWidth > track.clientWidth + 1) {
+      const left = track.scrollLeft + card.getBoundingClientRect().left - track.getBoundingClientRect().left - (track.clientWidth - card.offsetWidth) / 2;
       const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
       track.scrollTo({ left: Math.max(0, left), behavior: reduced ? 'auto' : 'smooth' });
     }
@@ -56,13 +63,13 @@ export function PlansPreview() {
               <span className="text-sm font-semibold" style={{ color: "var(--neo-muted)" }} aria-live="polite">{activePlan + 1} of {features.length}</span>
               <button type="button" aria-label="Next plan" disabled={activePlan === features.length - 1} onClick={() => movePlan(activePlan + 1)} className="neo-pill disabled:opacity-40"><ChevronRight size={20}/></button>
             </div>
-            <div ref={rail} className="relative flex snap-x snap-mandatory gap-5 overflow-x-auto px-3 py-8 sm:px-5" onScroll={() => { const track = rail.current; if (!track || track.scrollWidth <= track.clientWidth + 1) return; const center = track.getBoundingClientRect().left + track.clientWidth / 2; const cards = Array.from(track.children); const nearest = cards.reduce((best, item, index) => Math.abs(item.getBoundingClientRect().left + item.clientWidth / 2 - center) < Math.abs(cards[best].getBoundingClientRect().left + cards[best].clientWidth / 2 - center) ? index : best, 0); setActivePlan(nearest); }}>
+            <div ref={rail} className="relative flex snap-x snap-mandatory gap-5 overflow-x-auto px-[7%] py-8 lg:grid lg:grid-cols-3 lg:overflow-visible lg:px-5" onScroll={() => { const track = rail.current; if (!track || track.scrollWidth <= track.clientWidth + 1) return; const center = track.getBoundingClientRect().left + track.clientWidth / 2; const cards = Array.from(track.children); const nearest = cards.reduce((best, item, index) => Math.abs(item.getBoundingClientRect().left + item.clientWidth / 2 - center) < Math.abs(cards[best].getBoundingClientRect().left + cards[best].clientWidth / 2 - center) ? index : best, 0); setActivePlan(nearest); }}>
             {features.map((plan, index) => (
-              <article key={plan.title} className={`flex w-[86%] max-w-[380px] shrink-0 snap-center flex-col rounded-[28px] border p-6 transition-transform motion-reduce:transition-none sm:w-[32%] sm:p-8 ${activePlan === index ? "sm:-translate-y-2" : ""}`} style={{ background: "var(--neo-surface)", borderColor: "color-mix(in srgb, var(--neo-muted) 25%, transparent)", boxShadow: "var(--neo-shadow)" }}>
+              <article key={plan.title} className={`flex w-full min-w-0 shrink-0 snap-center flex-col rounded-[28px] border p-6 transition-transform motion-reduce:transition-none lg:w-auto sm:p-8 ${activePlan === index ? "lg:-translate-y-2" : ""}`} style={{ background: "var(--neo-surface)", borderColor: "color-mix(in srgb, var(--neo-muted) 25%, transparent)", boxShadow: "var(--neo-shadow)" }}>
                 <span className="text-xs font-bold uppercase tracking-widest text-[var(--neo-accent)]">{index === 0 ? 'Public overview' : 'Planned · Not for sale'}</span>
                 <h2 className="mt-4 text-2xl font-bold text-[var(--neo-ink)]">{plan.title}</h2>
                 <p className="mt-2 text-sm text-[var(--neo-muted)]">{plan.subtitle}</p>
-                <p className="mt-6 border-b border-slate-200 pb-5 text-2xl font-bold text-[var(--neo-ink)]">{index === 0 ? 'Explore features' : 'Pricing pending'}</p>
+                <p className="mt-6 border-b border-[color:var(--neo-muted)]/30 pb-5 text-2xl font-bold text-[var(--neo-ink)]">{index === 0 ? 'Explore features' : 'Pricing pending'}</p>
                 <ul className="mt-5 flex-1 space-y-4">
                   {plan.points.map(point => <li className="flex items-start gap-3 text-sm leading-6 text-[var(--neo-muted)]" key={point}><CheckCircle2 className="mt-0.5 shrink-0 text-[var(--neo-accent)]" size={17}/>{point}</li>)}
                 </ul>
