@@ -26,7 +26,7 @@ export const DedicatedEmailIconLink = memo(function DedicatedEmailIconLink({
 });
 
 export const GEMINI_DISCLAIMER_TEXT =
-  'This system was architected with the assistance of Gemini, an AI assistant. Trading in financial markets involves substantial risk of capital loss. This tool provides analytical automation but does not guarantee profitability; continuous monitoring and strict risk management remain the sole responsibility of the user.';
+  'This system was developed with assistance from ChatGPT and Google Gemini. AI assistance does not imply endorsement or partnership. Trading in financial markets involves substantial risk of capital loss. This tool provides analytical automation but does not guarantee profitability; continuous monitoring and strict risk management remain the sole responsibility of the user.';
 
 const WHATSAPP_SVG_PATH =
   'M12.031 2C6.498 2 2 6.492 2 12.018c0 1.766.462 3.49 1.339 5.01L2 22l5.106-1.338a10.01 10.01 0 004.925 1.29h.004c5.532 0 10.03-4.492 10.03-10.018A9.97 9.97 0 0019.124 4.93 9.963 9.963 0 0012.031 2zm5.887 14.236c-.249.701-1.456 1.34-2.013 1.425-.511.077-1.174.11-1.894-.119-.438-.139-1.001-.325-1.724-.637-3.035-1.31-5.016-4.38-5.168-4.582-.152-.202-1.234-1.64-1.234-3.13 0-1.49.78-2.222 1.057-2.525.277-.303.605-.379.806-.379.202 0 .403.002.58.011.186.009.436-.071.682.52.252.606.857 2.096.932 2.248.076.152.126.329.025.531-.101.202-.151.328-.303.505-.151.177-.318.395-.454.531-.151.151-.309.315-.133.618.177.303.786 1.297 1.687 2.1 1.159 1.034 2.136 1.355 2.439 1.506.303.152.48.126.656-.076.177-.202.757-.884.959-1.187.202-.303.403-.253.681-.152.278.101 1.766.833 2.069.985.303.151.505.227.58.353.076.127.076.733-.173 1.434z';
@@ -65,8 +65,34 @@ export const OfficialGeminiLogo = memo(function OfficialGeminiLogo({
 
 /**
  * Streamlined Footer Attribution: retains ONLY "Developed by Amir Shehzad",
- * "Co-developed with Gemini", and the mandatory financial/AI risk disclaimer.
+ * "Built with assistance from ChatGPT & Google Gemini", and the mandatory financial/AI risk disclaimer.
  */
+/** Upcoming social channels: no invented handles, URLs or external requests. */
+export const FooterSocialPreview = memo(function FooterSocialPreview() {
+  const platforms = [
+    { name: 'X', mark: '𝕏' },
+    { name: 'Facebook', mark: 'f' },
+    { name: 'Instagram', mark: '◎' },
+    { name: 'YouTube', mark: '▶' },
+    { name: 'Telegram', mark: '➤' },
+    { name: 'Snapchat', mark: '♧' },
+    { name: 'Discord', mark: '◉' },
+  ];
+  return (
+    <div className="flex flex-wrap items-center gap-2 text-xs text-slate-400" data-testid="footer-social-preview">
+      <span>Social channels coming soon</span>
+      <ul className="flex flex-wrap items-center gap-1.5" aria-label="Planned social channels">
+        {platforms.map(({name, mark}) => (
+          <li key={name} title={name + ' — coming soon'} className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-slate-700 text-slate-300">
+            <span aria-hidden="true" className="text-sm font-semibold">{mark}</span>
+            <span className="sr-only">{name} — coming soon</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+});
+
 export const GeminiCollaborationAttribution = memo(function GeminiCollaborationAttribution() {
   return (
     <div
@@ -85,9 +111,11 @@ export const GeminiCollaborationAttribution = memo(function GeminiCollaborationA
           className="inline-flex items-center gap-1.5 font-medium text-slate-200"
         >
           <OfficialGeminiLogo className="h-4 w-4 shrink-0" />
-          <span>Co-developed with Gemini</span>
+          <span>Built with assistance from ChatGPT & Google Gemini</span>
         </span>
       </div>
+
+      <FooterSocialPreview />
 
       <div
         id="gemini-disclaimer-panel"
