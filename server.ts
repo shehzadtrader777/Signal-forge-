@@ -8231,6 +8231,7 @@ async function startServer() {
   const publicResearchStreams = [new PublicSpotResearchStream('BYBIT_WS'), new PublicSpotResearchStream('OKX_WS')];
   const researchStreamsEnabled = process.env.FORGE_PUBLIC_SPOT_STREAM_ENABLED === 'true';
   app.get('/api/market/public-spot/stream-status', requireOperatorAuth, requireMasterControlOwner, (_req,res) => {
+    res.setHeader('Cache-Control','no-store');
     return res.json({ok:true,enabled:researchStreamsEnabled,executionAllowed:false,providers:researchStreamsEnabled?publicResearchStreams.map(stream=>stream.snapshot()):[]});
   });
 
@@ -12383,6 +12384,7 @@ async function startServer() {
     return scopedDemoRegistry;
   }
   app.get('/api/exchanges/accounts', async (req, res) => {
+    res.setHeader('Cache-Control','no-store');
     if (process.env.FORGE_SCOPED_ACCOUNT_PREFLIGHT_ENABLED !== 'true') return res.status(503).json({ok:false,code:'ACCOUNT_PREFLIGHT_DISABLED'});
     const uid = await scopedAccountPrincipal(req);
     if (!uid) return res.status(401).json({ok:false,code:'VERIFIED_ACCOUNT_REQUIRED'});
@@ -12392,6 +12394,7 @@ async function startServer() {
     } catch { return res.status(503).json({ok:false,code:'ACCOUNT_REGISTRY_UNAVAILABLE'}); }
   });
   app.post('/api/exchanges/accounts/preflight', createRateLimiter('scoped_account_preflight', 30, 60_000), async (req,res) => {
+    res.setHeader('Cache-Control','no-store');
     if (process.env.FORGE_SCOPED_ACCOUNT_PREFLIGHT_ENABLED !== 'true') return res.status(503).json({ok:false,code:'ACCOUNT_PREFLIGHT_DISABLED',executionAllowed:false});
     const uid = await scopedAccountPrincipal(req);
     if (!uid) return res.status(401).json({ok:false,code:'VERIFIED_ACCOUNT_REQUIRED',executionAllowed:false});
@@ -12417,12 +12420,16 @@ async function startServer() {
       ok: true,
       globalExecutionMode: executionMode,
       exchanges,
-      otpProvider: otpReadiness,
+      otpProvider: {
+        ...otpReadiness,
+        senderAddress: maskSenderAddress(otpReadiness.senderAddress),
+        advisory: otpReadiness.advisory.replace(otpReadiness.senderAddress, maskSenderAddress(otpReadiness.senderAddress)),
+      },
       subsystems: PLATFORM_SUBSYSTEM_REGISTRY,
     });
   });
 
-  app.post('/api/exchanges/risk-config', requireOperatorAuth, standardWriteRateLimit, (req, res) => {
+  app.post('/api/exchanges/risk-config', requireOperatorAuth, requireMasterControlOwner, standardWriteRateLimit, (req, res) => {
     const exchangeId = String(req.body?.exchangeId || '').toUpperCase() as SupportedExchangeId;
     if (!['BINANCE', 'BYBIT', 'OKX', 'KRAKEN'].includes(exchangeId)) {
       return res.status(400).json({
@@ -12638,7 +12645,7 @@ async function startServer() {
     });
   });
 
-  app.post('/api/execution/mode', requireOperatorAuth, modeSwitchRateLimit, requirePremiumSubscription('EXECUTION'), (req, res) => {
+  app.post('/api/execution/mode', requireOperatorAuth, modeSwitchRateLimit, requirePremiumSubscription('EXECUTION'), requireMasterControlOwner, (req, res) => {
     if (req.body?.mode === 'LIVE' && !realMoneyExecutionAllowed()) {
       return res.status(423).json({ ok: false, code: 'LIVE_TRADING_DISABLED' });
     }
@@ -13586,7 +13593,7 @@ async function startServer() {
   };
 
   // Protected AI Provider Credentials & Configuration API (Owner-only; zero plaintext secrets ever returned)
-  app.get('/api/settings/ai-providers', requireOperatorAuth, (_req, res) => {
+  app.get('/api/settings/ai-providers', requireOperatorAuth, requireMasterControlOwner, (_req, res) => {
     res.setHeader('Content-Type', 'application/json; charset=utf-8');
     res.setHeader('Cache-Control', 'no-store');
     return res.json({
@@ -13595,7 +13602,7 @@ async function startServer() {
     });
   });
 
-  app.post('/api/settings/ai-providers/apply', requireOperatorAuth, standardWriteRateLimit, (req, res) => {
+  app.post('/api/settings/ai-providers/apply', requireOperatorAuth, requireMasterControlOwner, standardWriteRateLimit, (req, res) => {
     res.setHeader('Content-Type', 'application/json; charset=utf-8');
     res.setHeader('Cache-Control', 'no-store');
     const body = (req.body ?? {}) as Record<string, unknown>;
@@ -13651,7 +13658,7 @@ async function startServer() {
     });
   });
 
-  app.post('/api/settings/ai-providers/gemini/replace', requireOperatorAuth, standardWriteRateLimit, (req, res) => {
+  app.post('/api/settings/ai-providers/gemini/replace', requireOperatorAuth, requireMasterControlOwner, standardWriteRateLimit, (req, res) => {
     res.setHeader('Content-Type', 'application/json; charset=utf-8');
     res.setHeader('Cache-Control', 'no-store');
     const body = (req.body ?? {}) as Record<string, unknown>;
@@ -13674,7 +13681,7 @@ async function startServer() {
     });
   });
 
-  app.post('/api/settings/ai-providers/gemini/revoke', requireOperatorAuth, standardWriteRateLimit, (_req, res) => {
+  app.post('/api/settings/ai-providers/gemini/revoke', requireOperatorAuth, requireMasterControlOwner, standardWriteRateLimit, (_req, res) => {
     res.setHeader('Content-Type', 'application/json; charset=utf-8');
     res.setHeader('Cache-Control', 'no-store');
     const result = aiProviderVault.revokeGeminiKey();
@@ -13687,7 +13694,7 @@ async function startServer() {
     });
   });
 
-  app.post('/api/settings/ai-providers/gemini/test', requireOperatorAuth, standardWriteRateLimit, async (_req, res) => {
+  app.post('/api/settings/ai-providers/gemini/test', requireOperatorAuth, requireMasterControlOwner, standardWriteRateLimit, async (_req, res) => {
     const diagnosticId = `SF-TST-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
     res.setHeader('X-Diagnostic-Id', diagnosticId);
     res.setHeader('Content-Type', 'application/json; charset=utf-8');

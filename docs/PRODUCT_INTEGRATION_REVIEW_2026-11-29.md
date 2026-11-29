@@ -45,3 +45,8 @@ Implement adapters incrementally using mock fixtures and official sandbox endpoi
 - Check account isolation with two separate verified users, never global owner credentials. Per-account vault provisioning and order routing remain blocked until trusted enrollment and independent permission evidence exist.
 - Test Resend delivery to the owner and Gemini through existing configuration UI without placing keys in Git or logs. Test on a separate AI Studio staging project only; do not import over the original or activate LIVE.
 - Actual robot-laptop artwork replacement, human mobile/desktop visual review, all exact-head CI checks and reviewed merge approval remain required; no claim of final clearance from a green build alone.
+
+## Global versus account-scoped controls
+- Global AI provider vault reads, updates, replacement, revocation and connectivity tests; global risk changes; and global execution mode changes require both operator and owner authorization (including the explicitly configured automation operator token). Paid subscription roles alone do not authorize these shared settings.
+- Control Center OTP sender information is masked; scoped account inventory/preflight and continuous stream diagnostics are non-cacheable.
+- Account preflight remains separate and read-only. The legacy global execution state is not a user-scoped ledger and still requires a separate migration and runtime review before multi-user execution.
