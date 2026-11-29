@@ -15339,14 +15339,15 @@ async function startServer() {
   });
 
   // Signal Forge × Freqtrade Unified CCXT, SQLite Dry-Run, 50-Win Live Gate & Telegram RPC Routes
-  app.get('/api/freqtrade/state', (_req, res) => {
+  app.get('/api/freqtrade/state', requireOperatorAuth, requireMasterControlOwner, (_req, res) => {
+    res.setHeader('Cache-Control','no-store');
     return res.json({
       ok: true,
       snapshot: freqtradeCore.getSnapshot(),
     });
   });
 
-  app.post('/api/freqtrade/mode', requireOperatorAuth, standardWriteRateLimit, (req, res) => {
+  app.post('/api/freqtrade/mode', requireOperatorAuth, requireMasterControlOwner, standardWriteRateLimit, (req, res) => {
     const body = (req.body ?? {}) as Record<string, unknown>;
     const mode = String(body.mode || '').trim().toUpperCase();
     if (mode === 'LIVE' && !realMoneyExecutionAllowed()) {
@@ -15359,7 +15360,7 @@ async function startServer() {
     });
   });
 
-  app.post('/api/freqtrade/signal/execute', requireOperatorAuth, standardWriteRateLimit, (req, res) => {
+  app.post('/api/freqtrade/signal/execute', requireOperatorAuth, requireMasterControlOwner, standardWriteRateLimit, (req, res) => {
     if (!enforceMaintenanceOrderGate(res, { kind: 'NEW_ENTRY', source: 'AI_SIGNAL' })) return;
     const body = (req.body ?? {}) as Record<string, unknown>;
     const rawExchange = String(body.exchange || 'binance').trim().toLowerCase();
@@ -15372,7 +15373,10 @@ async function startServer() {
     }
     const symbol = String(body.symbol || 'BTC/USDT').trim().toUpperCase();
     const compactKey = symbol.replace('/', '');
-    const marketType = String(body.marketType || 'FUTURES').toUpperCase() === 'SPOT' ? 'SPOT' : 'FUTURES';
+    if(rawExchange !== 'binance' || !/^[A-Z0-9]{2,16}\/USDT$/.test(symbol) || (body.marketType!=='SPOT' && body.marketType!=='FUTURES')) {
+      return res.status(422).json({ok:false,code:'MATCHING_MARKET_FEED_REQUIRED',message:'Only explicitly selected Binance Spot or Futures pairs with matching verified feeds are available in this staging route.'});
+    }
+    const marketType = body.marketType;
     const side = String(body.side || 'BUY').toUpperCase() === 'SELL' ? 'SELL' : 'BUY';
     const stakeUsd = Number(body.stakeUsd) || 500;
     const leverage = Number(body.leverage) || (marketType === 'SPOT' ? 1 : 3);
@@ -15415,7 +15419,7 @@ async function startServer() {
         sourceLabel: 'binance_futures_rest',
         observedAtMs: authoritativeObservedAtMs,
       });
-    } else if (spotEntry) {
+    } else if (marketType === 'SPOT' && spotEntry?.source === 'binance_spot') {
       authoritativeFeedSource = spotEntry.source;
       authoritativeObservedAtMs = spotEntry.updatedAtMs;
       const sourceClass: MarketDataSourceClass =
@@ -15484,7 +15488,7 @@ async function startServer() {
     });
   });
 
-  app.post('/api/freqtrade/positions/:tradeId/close', requireOperatorAuth, standardWriteRateLimit, (req, res) => {
+  app.post('/api/freqtrade/positions/:tradeId/close', requireOperatorAuth, requireMasterControlOwner, standardWriteRateLimit, (req, res) => {
     const tradeId = Number.parseInt(String(req.params.tradeId || ''), 10);
     if (!Number.isInteger(tradeId) || tradeId <= 0) {
       return res.status(400).json({ ok: false, message: 'Valid integer tradeId is required.' });
@@ -15502,7 +15506,10 @@ async function startServer() {
     const compactKey = openPos.symbol.replace('/', '');
     const futEntry = futuresFeedCache[compactKey];
     const spotEntry = spotFeedCache[compactKey];
-    const useFutures = openPos.marketType === 'FUTURES' && futEntry?.source === 'binance_futures';
+    const useFutures = openPos.marketType === 'FUTURES';
+    if(openPos.exchange!=='binance' || (useFutures ? futEntry?.source!=='binance_futures' : spotEntry?.source!=='binance_spot')) {
+      return res.status(422).json({ok:false,code:'MATCHING_MARKET_FEED_REQUIRED',message:'Matching verified exchange and market feed required to close this record.'});
+    }
     const hasSubmittedExit =
       body.exitPrice !== undefined && body.exitPrice !== null && body.exitPrice !== '';
 
@@ -15537,7 +15544,7 @@ async function startServer() {
     });
   });
 
-  app.post('/api/freqtrade/tick', requireOperatorAuth, standardWriteRateLimit, (req, res) => {
+  app.post('/api/freqtrade/tick', requireOperatorAuth, requireMasterControlOwner, standardWriteRateLimit, (req, res) => {
     const body = (req.body ?? {}) as Record<string, unknown>;
     if (
       body.prices &&
@@ -15559,7 +15566,15 @@ async function startServer() {
       if (!entry || entry.source !== 'binance_spot') continue;
       const freshness = evaluateTimestampFreshness(entry.updatedAtMs, nowMs).freshness;
       if ((freshness === 'FRESH' || freshness === 'DELAYED') && Number.isFinite(entry.price) && entry.price > 0) {
-        verifiedLivePrices[sym] = entry.price;
+        verifiedLivePrices['binance:SPOT:'+sym] = entry.price;
+      }
+    }
+    for(const [sym,entry] of Object.entries(futuresFeedCache)){
+      if(!entry||entry.source!=='binance_futures')continue;
+      const observed=entry.updatedAtMs??Date.parse(futuresFeedUpdatedAt);
+      const freshness=evaluateTimestampFreshness(observed,nowMs).freshness;
+      if((freshness==='FRESH'||freshness==='DELAYED')&&Number.isFinite(entry.markPrice)&&entry.markPrice>0){
+        verifiedLivePrices['binance:FUTURES:'+sym]=entry.markPrice;
       }
     }
     const events = freqtradeCore.applyMarketPriceTick(verifiedLivePrices);
@@ -15571,7 +15586,7 @@ async function startServer() {
     });
   });
 
-  app.post('/api/freqtrade/rpc/command', requireOperatorAuth, standardWriteRateLimit, (req, res) => {
+  app.post('/api/freqtrade/rpc/command', requireOperatorAuth, requireMasterControlOwner, standardWriteRateLimit, (req, res) => {
     const body = (req.body ?? {}) as Record<string, unknown>;
     const command = String(body.command || '/status').trim().slice(0, 32);
     const result = freqtradeCore.handleTelegramRpcCommand(command);
@@ -15581,7 +15596,7 @@ async function startServer() {
     });
   });
 
-  app.post('/api/freqtrade/audit/dispatch', requireOperatorAuth, standardWriteRateLimit, (_req, res) => {
+  app.post('/api/freqtrade/audit/dispatch', requireOperatorAuth, requireMasterControlOwner, standardWriteRateLimit, (_req, res) => {
     const latency = Number.isFinite(monitorState.eventLoopLagMs) && monitorState.eventLoopLagMs > 0
       ? monitorState.eventLoopLagMs
       : 8.4;

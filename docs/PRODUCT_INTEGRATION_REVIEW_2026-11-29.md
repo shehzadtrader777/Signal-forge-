@@ -76,3 +76,8 @@ Implement adapters incrementally using mock fixtures and official sandbox endpoi
 - Portfolio state reads and all four shared mutations require operator and owner authorization. The read response is non-cacheable and identifies shared unverified simulation state, not a personal portfolio or verified settlement.
 - The client starts with empty holdings and reserve, clears on identity changes or failed reads, discards responses from earlier identities, and reloads server state after mutations rather than applying optimistic financial changes. No private exchange connectivity or user-scoped portfolio migration is asserted.
 - Container smoke verifies anonymous denial and owner read/provenance. Existing server simulation remains separate from verified settlement ingestion. Other shared endpoints, SSE health payloads and UI provenance still require review.
+
+## Freqtrade owner and market-provenance boundary
+- Shared dry-run state and mutations require owner authorization; non-cacheable snapshots and identity-bound client read/mutation handling prevent stale responses from previous identities. Core source viewer remains unchanged.
+- The HTTP entry/close route refuses unverified venues and market mismatch; only matching Binance Spot or Futures feeds are accepted. Risk ticks key by venue, market, and pair, so legacy positions with unavailable matching feeds do not get fabricated updates. This can leave old unsupported positions awaiting a verified feed; no migration or synthetic settlement is attempted.
+- The module remains shared staging state, not a personal account, and LIVE remains disabled. Runtime venue connections and human UI verification remain outstanding.

@@ -59,6 +59,10 @@ portfolio_snapshot = check("/api/portfolio/state", 200, response_header=("Cache-
 assert portfolio_snapshot["personalPortfolio"] is False and portfolio_snapshot["settlementVerified"] is False
 for route in ["/api/portfolio/config", "/api/portfolio/holdings", "/api/portfolio/rebalance", "/api/portfolio/reset"]:
     check(route, 401, {}, authorized=False)
+check("/api/freqtrade/state", 401, authorized=False)
+check("/api/freqtrade/state", 200, response_header=("Cache-Control", "no-store"))
+for route in ["/api/freqtrade/mode", "/api/freqtrade/signal/execute", "/api/freqtrade/positions/1/close", "/api/freqtrade/tick", "/api/freqtrade/rpc/command", "/api/freqtrade/audit/dispatch"]:
+    check(route, 401, {}, authorized=False)
 check("/api/vault/state", 401, authorized=False)
 snapshot = check("/api/vault/state", 200, response_header=("Cache-Control", "no-store"))
 assert snapshot["provenance"] == "UNVERIFIED_RESEARCH_SIMULATION"
