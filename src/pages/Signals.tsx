@@ -1,4 +1,3 @@
-import { TradingStyleDesk } from '../components/TradingStyleDesk';
 import { CoinMark, SignalTimeMetadata } from '../components/SignalTimeMetadata';
 import { useEffect, useMemo, useState } from 'react';
 import { matchesSignalAge, matchesSignalTimeframe, type SignalAgeFilter, type SignalTimeframeFilter } from '../lib/signalTimeMetadata';
@@ -304,7 +303,7 @@ export function Signals() {
         </div>
       </section>
 
-      <TradingStyleDesk scanTimeframe={signalTimeframe} onSelectTimeframe={setSignalTimeframe} />
+      <button type="button" onClick={()=>navigate('/trading-desk')} className="rounded-xl border border-amber-500/40 bg-[#151719] px-5 py-4 text-left w-full"><span className="block font-bold text-amber-200">Open Trading Style Desk →</span><span className="text-xs text-slate-300">Scalping · Intraday · Swing · timed pre-signal watch</span></button>
 
       {/* Granular Master System Runtime Toggles */}
       <SystemControlsBar />
