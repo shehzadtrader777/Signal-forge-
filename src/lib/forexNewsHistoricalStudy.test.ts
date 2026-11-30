@@ -1,3 +1,4 @@
+import {auditNewsStudyCoverage,summarizeNewsSpreadSensitivity} from './forexNewsStudyDiagnostics';
 import {evaluateOfflineNewsEnvelope} from './forexNewsStudyEnvelope';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -38,4 +39,25 @@ test('offline news envelope accepts only the documented shape and returns aggreg
  for(const invalid of [null,[],{...envelope,schemaVersion:2},{...envelope,extra:'not permitted'},{...envelope,config:{...cfg,minTrain:'12'}},{...envelope,events:[null]},{...envelope,events:[{...rows[0],extra:'unexpected'}]},{...envelope,events:[{...rows[0],before:{...rows[0].before,bid:'1.1'}}]}]){
   const denied=evaluateOfflineNewsEnvelope(invalid);assert.equal(denied.ok,false);assert.equal(denied.publicationAllowed,false);
  }
+});
+
+test('expected inventory comparison counts missing releases and rejects mismatches',()=>{
+ const expected=rows.map(({eventId,scheduledAtMs,releasedAtMs})=>({eventId,scheduledAtMs,releasedAtMs}));
+ const full=auditNewsStudyCoverage(rows,expected,cfg);
+ assert.equal(full.ok,true);if(full.ok){assert.equal(full.complete,true);assert.equal(full.coverage,1);}
+ const missing=auditNewsStudyCoverage(rows.slice(0,23),expected,cfg);
+ assert.equal(missing.ok,true);if(missing.ok){assert.equal(missing.complete,false);assert.equal(missing.missing,1);assert.equal(missing.partitions[2].missing,1);}
+ assert.equal(auditNewsStudyCoverage(rows,expected.slice(0,23),cfg).ok,false);
+ assert.equal(auditNewsStudyCoverage(rows,[...expected,expected[0]],cfg).ok,false);
+ assert.equal(auditNewsStudyCoverage(rows.map((r,i)=>i===0?{...r,scheduledAtMs:r.scheduledAtMs-1000}:r),expected,cfg).ok,false);
+});
+test('held-out endpoint spread diagnostics do not confuse midpoint moves with executable outcomes',()=>{
+ const r=summarizeNewsSpreadSensitivity(rows,cfg);
+ assert.equal(r.ok,true);if(!r.ok)return;
+ assert.equal(r.testEvents,6);assert.equal(r.upMid,2);assert.equal(r.downMid,2);assert.equal(r.upBeyondSpread,2);assert.equal(r.downBeyondSpread,2);
+ assert.ok(Math.abs(r.meanBeforeSpreadPips-1)<1e-8);
+ const wide=rows.map((r,i)=>i<18?r:{...r,after:{...r.after,bid:r.after.bid-.002,ask:r.after.ask+.002}});
+ const w=summarizeNewsSpreadSensitivity(wide,cfg);assert.equal(w.ok,true);
+ if(w.ok){assert.equal(w.upMid,2);assert.equal(w.downMid,2);assert.equal(w.upBeyondSpread,0);assert.equal(w.downBeyondSpread,0);assert.equal(w.publicationAllowed,false);assert.equal(w.executionAllowed,false);}
+ assert.equal(summarizeNewsSpreadSensitivity(rows.slice(0,23),cfg).ok,false);
 });
