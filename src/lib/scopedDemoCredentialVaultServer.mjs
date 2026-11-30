@@ -26,6 +26,7 @@ export class ScopedDemoCredentialVault {
     try {
       if(file!==':memory:')fs.chmodSync(file,0o600);
       this.#db.exec("PRAGMA busy_timeout=3000; PRAGMA synchronous=FULL; CREATE TABLE IF NOT EXISTS scoped_demo_keys_v1 (account_id TEXT PRIMARY KEY, owner_uid TEXT NOT NULL, key_fingerprint TEXT UNIQUE NOT NULL, iv BLOB NOT NULL, tag BLOB NOT NULL, ciphertext BLOB NOT NULL);");
+      this.#db.exec("CREATE TABLE IF NOT EXISTS scoped_demo_retired_keys_v1 (key_fingerprint TEXT PRIMARY KEY); PRAGMA secure_delete=ON;");
     }catch(error){this.#db.close();this.#key.fill(0);throw error;}
   }
   #requireAccount(uid,accountId) {
@@ -38,7 +39,7 @@ export class ScopedDemoCredentialVault {
    * verifier; never construct them from browser input or the legacy global key.
    * Only read-only keys are accepted by this initial vault.
    */
-  enrollVerifiedReadOnly(uid,accountId,credentials,evidence) {
+  #encryptVerifiedReadOnly(uid,accountId,credentials,evidence) {
     this.#requireAccount(uid,accountId);
     if(!evidence||evidence.ownerUid!==uid||evidence.accountId!==accountId||evidence.exchange!=='BINANCE'||
       evidence.environment!=='TESTNET'||evidence.ownershipVerified!==true||evidence.keyPermissionsVerified!==true||
@@ -49,10 +50,52 @@ export class ScopedDemoCredentialVault {
     const cipher=createCipheriv('aes-256-gcm',this.#key,iv);
     cipher.setAAD(aad(uid,accountId));
     const plaintext=Buffer.from(JSON.stringify({apiKey:credentials.apiKey,apiSecret:credentials.apiSecret}),'utf8');
-    try{
-      const ciphertext=Buffer.concat([cipher.update(plaintext),cipher.final()]);
-      return Number(this.#db.prepare('INSERT OR IGNORE INTO scoped_demo_keys_v1(account_id,owner_uid,key_fingerprint,iv,tag,ciphertext) VALUES(?,?,?,?,?,?)').run(accountId,uid,fingerprint,iv,cipher.getAuthTag(),ciphertext).changes)===1;
-    }finally{plaintext.fill(0);}
+    try{const ciphertext=Buffer.concat([cipher.update(plaintext),cipher.final()]);return {fingerprint,iv,tag:cipher.getAuthTag(),ciphertext};}
+    finally{plaintext.fill(0);}
+  }
+  #transaction(fn) {
+    this.#db.exec('BEGIN IMMEDIATE');
+    try{const result=fn();this.#db.exec('COMMIT');return result;}
+    catch(error){this.#db.exec('ROLLBACK');throw error;}
+  }
+  #fingerprintUnavailable(fingerprint) {
+    return Boolean(this.#db.prepare('SELECT key_fingerprint FROM scoped_demo_keys_v1 WHERE key_fingerprint=? UNION ALL SELECT key_fingerprint FROM scoped_demo_retired_keys_v1 WHERE key_fingerprint=?').get(fingerprint,fingerprint));
+  }
+  enrollVerifiedReadOnly(uid,accountId,credentials,evidence) {
+    const next=this.#encryptVerifiedReadOnly(uid,accountId,credentials,evidence);
+    return this.#transaction(()=>{
+      this.#requireAccount(uid,accountId);
+      if(this.#fingerprintUnavailable(next.fingerprint))return false;
+      return Number(this.#db.prepare('INSERT OR IGNORE INTO scoped_demo_keys_v1(account_id,owner_uid,key_fingerprint,iv,tag,ciphertext) VALUES(?,?,?,?,?,?)').run(accountId,uid,next.fingerprint,next.iv,next.tag,next.ciphertext).changes)===1;
+    });
+  }
+  /** Rotation requires new verified read-only credentials. Retired fingerprints
+   * are never eligible for enrollment again under this master key. */
+  rotateVerifiedReadOnly(uid,accountId,credentials,evidence) {
+    const next=this.#encryptVerifiedReadOnly(uid,accountId,credentials,evidence);
+    return this.#transaction(()=>{
+      this.#requireAccount(uid,accountId);
+      const old=this.#db.prepare('SELECT key_fingerprint FROM scoped_demo_keys_v1 WHERE account_id=? AND owner_uid=?').get(accountId,uid);
+      if(!old||this.#fingerprintUnavailable(next.fingerprint))return false;
+      // Reject an incorrect master key or corrupted existing ciphertext.
+      this.readForVerifiedAccount(uid,accountId);
+      this.#db.prepare('INSERT INTO scoped_demo_retired_keys_v1(key_fingerprint) VALUES(?)').run(old.key_fingerprint);
+      const changed=this.#db.prepare('UPDATE scoped_demo_keys_v1 SET key_fingerprint=?,iv=?,tag=?,ciphertext=? WHERE account_id=? AND owner_uid=?').run(next.fingerprint,next.iv,next.tag,next.ciphertext,accountId,uid);
+      if(Number(changed.changes)!==1)throw new Error('SCOPED_CREDENTIAL_UNAVAILABLE');
+      return true;
+    });
+  }
+  /** Local revocation is intentionally possible after registry disablement.
+   * Only a trusted offline operator may supply the authenticated owner scope.
+   * This does not revoke the key at the provider. */
+  revokeForOwner(uid,accountId) {
+    if(!validId(uid)||!validId(accountId))return false;
+    return this.#transaction(()=>{
+      const old=this.#db.prepare('SELECT key_fingerprint FROM scoped_demo_keys_v1 WHERE account_id=? AND owner_uid=?').get(accountId,uid);
+      if(!old)return false;
+      this.#db.prepare('INSERT OR IGNORE INTO scoped_demo_retired_keys_v1(key_fingerprint) VALUES(?)').run(old.key_fingerprint);
+      return Number(this.#db.prepare('DELETE FROM scoped_demo_keys_v1 WHERE account_id=? AND owner_uid=?').run(accountId,uid).changes)===1;
+    });
   }
   /** Internal credential access only. Never expose to API/UI or logs. */
   readForVerifiedAccount(uid,accountId) {
