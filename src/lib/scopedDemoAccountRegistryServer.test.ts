@@ -29,3 +29,36 @@ test('registry persists scoped metadata and blocks reassignment and cross-owner 
   } finally {reopened.close();}
  } finally {fs.rmSync(dir,{recursive:true,force:true});}
 });
+
+test('settlement binding is explicit, persistent, unique per venue and denied after revocation',()=>{
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'forge-binding-'));
+ const file=path.join(dir,'registry.sqlite');
+ let store:ScopedDemoAccountRegistry|undefined;
+ try {
+  store=new ScopedDemoAccountRegistry(file);
+  assert.equal(store.registerVerifiedDemoMetadata(a),true);
+  assert.equal(store.registerVerifiedDemoMetadata({...a,id:'sandbox-b',ownerUid:'user-b'}),true);
+  assert.equal(store.registerVerifiedDemoMetadata({...a,id:'sandbox-other'}),true);
+  assert.equal(store.registerVerifiedDemoMetadata({...a,id:'sandbox-bybit',exchange:'BYBIT'}),true);
+  assert.equal(store.lookupSettlementBinding('user-a','BINANCE',a.id),null);
+  assert.equal(store.bindVerifiedSettlementAccount('user-b','BINANCE',a.id,'ledger-a'),false);
+  assert.equal(store.bindVerifiedSettlementAccount('user-a','BYBIT',a.id,'ledger-a'),false);
+  assert.equal(store.bindVerifiedSettlementAccount('user-a','BINANCE',a.id,'invalid ref'),false);
+  assert.equal(store.bindVerifiedSettlementAccount('user-a','BINANCE',a.id,'ledger-a'),true);
+  assert.equal(store.bindVerifiedSettlementAccount('user-a','BINANCE',a.id,'replacement'),false);
+  assert.equal(store.bindVerifiedSettlementAccount('user-b','BINANCE','sandbox-b','ledger-a'),false);
+  assert.equal(store.bindVerifiedSettlementAccount('user-a','BINANCE','sandbox-other','ledger-a'),false);
+  assert.equal(store.bindVerifiedSettlementAccount('user-a','BYBIT','sandbox-bybit','ledger-a'),true);
+  assert.equal(store.lookupSettlementBinding('user-b','BINANCE',a.id),null);
+  assert.equal(store.lookupSettlementBinding('user-a','BYBIT',a.id),null);
+  assert.equal(store.lookupSettlementBinding('user-a','BINANCE',a.id)?.ledgerAccountRef,'ledger-a');
+  assert.equal('ledgerAccountRef' in store.listForOwner('user-a')[0],false);
+  store.close();store=undefined;
+  store=new ScopedDemoAccountRegistry(file);
+  assert.equal(store.lookupSettlementBinding('user-a','BINANCE',a.id)?.ledgerAccountRef,'ledger-a');
+  assert.equal(store.revokeForOwner('user-a',a.id),true);
+  assert.equal(store.lookupSettlementBinding('user-a','BINANCE',a.id),null);
+  assert.equal(store.bindVerifiedSettlementAccount('user-a','BINANCE',a.id,'ledger-a'),false);
+  assert.equal(store.bindVerifiedSettlementAccount('user-b','BINANCE','sandbox-b','ledger-a'),false);
+ } finally {store?.close();fs.rmSync(dir,{recursive:true,force:true});}
+});
