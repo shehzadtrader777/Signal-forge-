@@ -114,3 +114,7 @@ Implement adapters incrementally using mock fixtures and official sandbox endpoi
 ## SSE lifecycle follow-up
 - Register response disconnect/error and request-abort cleanup before initial stream writes; do not allocate a heartbeat timer after an early close or backpressure shutdown.
 - Isolated container smoke now opens and reconnects to the actual public SSE endpoint, validates event-stream and no-store headers, parses heartbeat JSON and checks its fields against the public HTTP health projection. Latest-head CI must verify the new checks. Real exchange feed, load and multi-replica staging acceptance remain outstanding.
+
+## Scoped settlement read foundation
+- Added an offline, server-only SQLite read adapter with readOnly and query_only flags. It requires a verified principal and explicit trusted mapping from a registered DEMO account to a TESTNET settlement account; both account ownership checks must agree. No registry-ID inference, simulated PnL, unbound account fallback, new ledger creation or LIVE access. Exact micro-USD totals and bounded keyset pages are read in a single database transaction.
+- Regression fixtures cover independent tenant/venue/account records, revoked metadata, invalid credentials/scope, pagination and missing ledger. The adapter remains disconnected from HTTP, UI and actual exchange credentials; independently verified provider settlement ingestion and trusted account binding are prerequisites. A trusted mapping must uniquely identify the provider account within each venue. No new trading capability is enabled.
