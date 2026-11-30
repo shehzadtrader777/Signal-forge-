@@ -87,6 +87,30 @@ try {
         }
       }
     });
+    await check('news scenario lab works on both public views',async()=>{
+      for(const route of ['/','/welcome']){
+        await page.goto(base+route,{waitUntil:'domcontentloaded'});
+        const lab=page.getByTestId('news-intelligence-preview');
+        await lab.waitFor({state:'visible',timeout:30000});
+        const verify=async()=>{
+          const response=lab.getByTestId('news-scenario-response');
+          for(const [label,heading] of [['Above forecast','Potential USD strength'],['Below forecast','Potential USD weakness'],['In line','No directional edge']]){
+            await lab.getByRole('button',{name:label,exact:true}).click();
+            assert.equal(await lab.getByRole('button',{name:label,exact:true}).getAttribute('aria-pressed'),'true');
+            assert.equal(await response.getByRole('heading').textContent(),heading);
+          }
+          assert.equal(await lab.getByText(/Hypothetical education only/).count(),1);
+          assert.ok(await lab.evaluate(el=>el.getBoundingClientRect().right<=window.innerWidth+1),'News preview fits viewport');
+          const inside=await lab.locator('.sf-news-panel').evaluate(el=>el.scrollWidth<=el.clientWidth+1);
+          assert.ok(inside,'News preview panel must not overflow');
+        };
+        await verify();
+        if(route==='/welcome')for(const theme of ['Dark Forge','Light Forge']){
+          await page.getByRole('button',{name:theme,exact:true}).click();
+          await verify();
+        }
+      }
+    });
     await check('pricing route',async()=>{
       await page.goto(base+'/welcome',{waitUntil:'domcontentloaded'});
       const mark=page.getByTestId('forge-brand-mark');
