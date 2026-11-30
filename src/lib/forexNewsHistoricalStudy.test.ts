@@ -61,3 +61,28 @@ test('held-out endpoint spread diagnostics do not confuse midpoint moves with ex
  if(w.ok){assert.equal(w.upMid,2);assert.equal(w.downMid,2);assert.equal(w.upBeyondSpread,0);assert.equal(w.downBeyondSpread,0);assert.equal(w.publicationAllowed,false);assert.equal(w.executionAllowed,false);}
  assert.equal(summarizeNewsSpreadSensitivity(rows.slice(0,23),cfg).ok,false);
 });
+
+test('version 2 offline reports require complete event coverage and attach held-out spreads',()=>{
+ const expectedEvents=rows.map(({eventId,scheduledAtMs,releasedAtMs})=>({eventId,scheduledAtMs,releasedAtMs}));
+ const envelope={schemaVersion:2,config:cfg,events:rows,expectedEvents};
+ const report=evaluateOfflineNewsEnvelope(envelope);
+ assert.equal(report.ok,true);
+ assert.ok('coverage' in report&&report.coverage.complete);
+ assert.ok('spreads' in report&&report.spreads.testEvents===6);
+ assert.ok('independentEvidenceVerified' in report&&report.independentEvidenceVerified===false);
+ assert.equal(report.publicationAllowed,false);assert.equal(report.executionAllowed,false);
+ assert.doesNotMatch(JSON.stringify(report),/fixture-0|feature-0/);
+ const incomplete=evaluateOfflineNewsEnvelope({...envelope,events:rows.slice(0,23)});
+ assert.equal(incomplete.ok,false);
+ assert.equal(incomplete.reason,'INCOMPLETE_EVENT_COVERAGE');
+ assert.ok('coverage' in incomplete&&incomplete.coverage.missing===1);
+ assert.equal('testBrier' in incomplete,false);
+ for(const invalid of [{...envelope,expectedEvents:[]},{...envelope,expectedEvents:[{...expectedEvents[0],unexpected:true}]},{...envelope,expectedEvents:expectedEvents.slice(1)}]){
+  assert.equal(evaluateOfflineNewsEnvelope(invalid).ok,false);
+ }
+ const historical=rows.map(r=>({...r,provenance:'UNVERIFIED_HISTORICAL'}));
+ assert.equal(evaluateOfflineNewsEnvelope({schemaVersion:1,config:cfg,events:historical}).ok,false);
+ const unverified=evaluateOfflineNewsEnvelope({...envelope,events:historical});
+ assert.equal(unverified.ok,true);
+ assert.ok('independentEvidenceVerified' in unverified&&unverified.independentEvidenceVerified===false);
+});
