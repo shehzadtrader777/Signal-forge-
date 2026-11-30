@@ -38,3 +38,18 @@ test('Telegram replay storage cannot open a directory as a database', () => {
   try { assert.throws(() => new TelegramWebhookReplayStore(dir)); }
   finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
+
+test('webhook authenticates and authorizes before claiming, and claims before audit dispatch', () => {
+  const source = fs.readFileSync('server.ts', 'utf8');
+  const start = source.indexOf("app.post('/api/telegram/webhook',");
+  assert.ok(start >= 0);
+  const route = source.slice(start, source.indexOf('// Autonomous Backend Monitoring', start));
+  const auth = route.indexOf('timingSafeEqualStr(providedSecret,expectedSecret)');
+  const owner = route.indexOf('isConfiguredDeveloperChat(');
+  const claim = route.indexOf('telegramWebhookReplay.claimOnce(');
+  const dispatch = route.indexOf('await dispatchDeveloperSystemAudit(');
+  assert.ok(auth >= 0 && owner > auth && claim > owner && dispatch > claim);
+  assert.ok(route.includes("status(503).json({ok:false,code:'TELEGRAM_REPLAY_UNAVAILABLE'})"));
+  assert.ok(!route.includes('seenTelegramUpdates'));
+  assert.equal(telegramReplayBotId(undefined), null);
+});
