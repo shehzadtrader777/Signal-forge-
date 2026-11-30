@@ -18,6 +18,8 @@ import {
   TrendingUp,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
+import { apiFetch } from '../lib/apiClient';
+import { auth } from '../lib/firebase';
 import { formatCryptoPrice } from '../lib/marketData';
 import { SignalInspectChart } from '../components/SignalInspectChart';
 import { deriveTradeAuditIdentity } from '../lib/tradeAuditIdentity';
@@ -78,6 +80,11 @@ function TrajectorySparkline({ points, isWin }: { points: number[]; isWin: boole
 }
 
 export function SignalHistory() {
+  const {user} = useApp();
+  return <SignalHistoryIdentityScope key={user?.emailVerified === true ? user.uid : 'signed-out'} />;
+}
+
+function SignalHistoryIdentityScope() {
   const {
     pinnedSignals,
     executionState,
@@ -102,15 +109,17 @@ export function SignalHistory() {
   const [emailHistory, setEmailHistory] = useState<EmailDispatchAudit[]>([]);
 
   const loadDispatchHistory = useCallback(async () => {
+    const identity = auth.currentUser;
+    if (!identity?.emailVerified) {setEmailHistory([]);return;}
     try {
-      const res = await fetch('/api/alerts/history');
-      if (!res.ok) return;
+      const res = await apiFetch('/api/alerts/history', {cache:'no-store'});
+      if (auth.currentUser !== identity) return;
+      if (!res.ok) {setEmailHistory([]);return;}
       const data = await res.json();
-      if (Array.isArray(data.records)) {
-        setEmailHistory(data.records);
-      }
+      if (auth.currentUser !== identity) return;
+      setEmailHistory(Array.isArray(data.records) ? data.records : []);
     } catch {
-      // ignore transient network errors
+      if (auth.currentUser === identity) setEmailHistory([]);
     }
   }, []);
 
