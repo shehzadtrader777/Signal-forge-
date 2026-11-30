@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { FinancialSettlementLedger } from './financialSettlementLedgerServer.mjs';
 import { ScopedSettlementReadServer } from './scopedSettlementReadServer.mjs';
+import { ScopedDemoAccountRegistry } from './scopedDemoAccountRegistryServer.ts';
 
 const principal = {uid:'tenant-a',emailVerified:true};
 const selection = {mode:'DEMO',exchange:'BINANCE',accountId:'registry-a'};
@@ -68,4 +69,24 @@ test('reader requires a pre-existing scoped ledger and never creates one',()=>{
 test('scoped read adapter is not activated before approved settlement provider integration',()=>{
   const server=fs.readFileSync(new URL('../../server.ts',import.meta.url),'utf8');
   assert.doesNotMatch(server,/scopedSettlementReadServer|ScopedSettlementReadServer/);
+});
+
+test('persistent registry and read-only ledger work together without inferring provider account IDs',async()=>{
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'sf-settlement-registry-'));
+ const db=path.join(dir,'ledger.sqlite');
+ let registry,writer,reader;
+ try {
+  registry=new ScopedDemoAccountRegistry(path.join(dir,'registry.sqlite'));
+  const {ledgerAccountRef,...metadata}=binding;
+  assert.equal(registry.registerVerifiedDemoMetadata(metadata),true);
+  writer=new FinancialSettlementLedger(db,async()=>event);
+  await writer.ingest('verified-fixture');
+  writer.close();writer=undefined;
+  reader=new ScopedSettlementReadServer(db,(uid,venue,id)=>registry.lookupSettlementBinding(uid,venue,id));
+  assert.throws(()=>reader.readPage(principal,selection),/SETTLEMENT_ACCOUNT_UNAVAILABLE/);
+  assert.equal(registry.bindVerifiedSettlementAccount(principal.uid,selection.exchange,selection.accountId,ledgerAccountRef),true);
+  assert.equal(reader.readPage(principal,selection).realizedPnlMicroUsd,'1250000');
+  assert.equal(registry.revokeForOwner(principal.uid,selection.accountId),true);
+  assert.throws(()=>reader.readPage(principal,selection),/SETTLEMENT_ACCOUNT_UNAVAILABLE/);
+ }finally{reader?.close();writer?.close();registry?.close();fs.rmSync(dir,{recursive:true,force:true});}
 });
