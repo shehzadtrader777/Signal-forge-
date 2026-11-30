@@ -1,3 +1,4 @@
+import { NewsIntelligencePreview } from '../components/NewsIntelligencePreview';
 import { MarketExpansionRoadmap } from '../components/MarketExpansionRoadmap';
 import { SentinelHero } from '../components/SentinelHero';
 import { ForgeBrandMark } from '../components/ForgeBrandMark';
@@ -28,6 +29,7 @@ export function PremiumLanding() {
             <a href="#features">Features</a>
             <a href="#workspace">Workspace</a>
             <a className="neo-mobile-visible" href="#roadmap">Roadmap</a>
+            <a href="#news-intelligence">News Lab</a>
             <a href="#guide">Super Guide</a>
             <Link className="neo-mobile-visible" to="/pricing">Plans</Link>
             <Link className="neo-pill" to="/login">Login</Link>
@@ -77,6 +79,7 @@ export function PremiumLanding() {
           </section>
 
           <MarketExpansionRoadmap />
+          <NewsIntelligencePreview />
 
           <GuideOnlyAssistant />
 
