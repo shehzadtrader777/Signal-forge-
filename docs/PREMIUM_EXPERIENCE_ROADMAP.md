@@ -53,3 +53,6 @@ The shared public market roadmap is data-driven and used by both public landing 
 - Future work: server-side typed market registry and adapters, independent market validation and evidence store, market-aware research filters, plan entitlements and region eligibility, accessibility and responsive authenticated workspace tests. No launch dates, prices or provider integrations are implied.
 - Shared responsive roadmap now exists in source. Manual visual QA and exact-head CI remain required; isolated staging branch stays at the last verified commit until the new changes are reviewed. No merge, deployment, original AI Studio overwrite, or LIVE activation.
 
+
+## Public macro-intelligence concept preview
+Both public landing views now reuse a responsive, Forge-themed News Intelligence section. Visitors can select one of three hypothetical CPI consensus outcomes and read a conditional explanation; the default is neutral. Planned 1/5/15-minute reaction studies are clearly labeled, no actual releases, probabilities, signal feed, order capability or network requests are provided. Added browser interaction and layout checks across desktop/mobile and both premium themes. Manual visual QA and exact-head CI still required. Forex remains unreleased, original AI Studio and last-green staging branch remain untouched.
