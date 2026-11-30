@@ -47,6 +47,17 @@ try {
       const artwork=hero.locator('img');
       await artwork.evaluate(async img=>{await img.decode();});
       assert.ok(await artwork.evaluate(img=>img.complete&&img.naturalWidth>0&&img.naturalHeight>0),'Sentinel image must decode');
+      const inlays=hero.getByTestId('sentinel-brand-inlays');
+      await inlays.waitFor({state:'visible'});
+      const headerMark=page.getByTestId('forge-brand-mark');
+      const geometry=await headerMark.locator('path').evaluateAll(paths=>paths.map(p=>p.getAttribute('d')));
+      for(const key of ['sentinel-laptop-brand','sentinel-chest-brand']){
+        assert.deepEqual(await hero.getByTestId(key).locator('path').evaluateAll(paths=>paths.map(p=>p.getAttribute('d'))),geometry,'Artwork brand must use exact header geometry');
+      }
+      const imageBounds=await artwork.boundingBox(),overlayBounds=await inlays.boundingBox();
+      assert.ok(imageBounds&&overlayBounds);
+      for(const k of ['x','y','width','height'])assert.ok(Math.abs(imageBounds[k]-overlayBounds[k])<1,'Brand inlay must align to artwork');
+
       const asset=await context.request.get(base+'/signal-forge-sentinel.webp');
       assert.equal(asset.status(),200);
       assert.match(asset.headers()['content-type'],/image\/webp/i);
