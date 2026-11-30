@@ -1,4 +1,5 @@
 import { isConfiguredDeveloperChat } from './src/lib/telegramStreams';
+import { TelegramWebhookReplayStore, telegramReplayBotId } from './src/lib/telegramWebhookReplayStore';
 import { validateDemoAccountResponse, parseDemoProbeVenue } from './src/lib/step3ReadinessAudit';
 import { classifyStopLevel, type RecordedCloseReason } from './src/lib/historyExitClassification';
 import { PublicSpotResearchStream } from './src/lib/publicSpotResearchStreamServer';
@@ -9806,7 +9807,7 @@ async function startServer() {
   });
 
   // Real Telegram webhook: provider secret authenticates transport, not the sender's authority.
-  const seenTelegramUpdates = new Set<number>();
+  let telegramWebhookReplay: TelegramWebhookReplayStore | null = null;
   app.post('/api/telegram/webhook', standardWriteRateLimit, async (req, res) => {
     const expectedSecret = getTelegramWebhookSecret();
     const providedSecret = String(req.headers['x-telegram-bot-api-secret-token'] || '');
@@ -9814,10 +9815,17 @@ async function startServer() {
     if (!timingSafeEqualStr(providedSecret,expectedSecret)) return res.status(401).json({ok:false,code:'INVALID_WEBHOOK_SECRET'});
     const parsed = parseTelegramWebhookUpdate(req.body);
     if (!parsed.valid || !Number.isSafeInteger(parsed.updateId) || parsed.updateId<=0) return res.status(400).json({ok:false,error:'Malformed Telegram webhook update.'});
-    if(seenTelegramUpdates.has(parsed.updateId))return res.json({ok:true});
-    seenTelegramUpdates.add(parsed.updateId);
-    if(seenTelegramUpdates.size>10000){const first=seenTelegramUpdates.values().next().value;if(first!==undefined)seenTelegramUpdates.delete(first);}
     if(!isConfiguredDeveloperChat(parsed.chatId,parsed.chatType,getDeveloperPrivateChatId(),getPublicChannelChatId()))return res.json({ok:true});
+    // Claim after authentication and owner-chat authorization, before any side effect.
+    // No in-memory fallback: an unavailable persistent store must not dispatch an audit.
+    try {
+      const botId = telegramReplayBotId(getTelegramBotToken());
+      if (!botId) return res.status(503).json({ok:false,code:'TELEGRAM_REPLAY_UNAVAILABLE'});
+      telegramWebhookReplay ??= new TelegramWebhookReplayStore(path.resolve(__dirname, '.data', 'telegram-webhook-replay.sqlite'));
+      if (!telegramWebhookReplay.claimOnce(botId, parsed.updateId)) return res.json({ok:true});
+    } catch {
+      return res.status(503).json({ok:false,code:'TELEGRAM_REPLAY_UNAVAILABLE'});
+    }
     telegramWebhookTotalInbound += 1;
     telegramWebhookLastInboundAt = new Date().toISOString();
     let actionTaken='Authorized developer update acknowledged';
