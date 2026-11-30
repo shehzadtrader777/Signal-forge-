@@ -260,7 +260,7 @@ import {
   parseBybitFiveMinuteKlines,
   computeRelativeVolumeObservation,
 } from './src/lib/realVolumeCandles';
-import {SCALP_INTERVALS,inspectScalpCandles,combineScalpObservations,type ScalpInterval} from './src/lib/scalpResearch';
+import {WATCH_INTERVALS,bybitWatchInterval,inspectScalpCandles,combineScalpObservations,type ScalpInterval} from './src/lib/scalpResearch';
 import {
   DEFAULT_MAX_EXECUTION_SLIPPAGE_PCT,
   MAX_WS_RECONNECT_ATTEMPTS,
@@ -8155,7 +8155,7 @@ async function startServer() {
   app.get('/api/research/scalp-watch', requireOperatorAuth, requireMasterControlOwner, createRateLimiter('scalp_watch', 12, 60_000), async (req,res) => {
     res.setHeader('Cache-Control','no-store');
     const symbol=req.query.symbol, interval=req.query.interval;
-    if(typeof symbol!=='string'||!['BTCUSDT','ETHUSDT','SOLUSDT','BNBUSDT','XRPUSDT'].includes(symbol)||typeof interval!=='string'||!SCALP_INTERVALS.includes(interval as ScalpInterval)){
+    if(typeof symbol!=='string'||!['BTCUSDT','ETHUSDT','SOLUSDT','BNBUSDT','XRPUSDT'].includes(symbol)||typeof interval!=='string'||!WATCH_INTERVALS.includes(interval as ScalpInterval)){
       return res.status(400).json({ok:false,code:'INVALID_SCOPE',executionAllowed:false,publicationAllowed:false});
     }
     const tf=interval as ScalpInterval;
@@ -8164,7 +8164,7 @@ async function startServer() {
     const timer=setTimeout(()=>controller.abort(),4500);
     const urls=[
       ['BINANCE',`https://api.binance.com/api/v3/klines?symbol=${symbol}&interval=${tf}&limit=30`],
-      ['BYBIT',`https://api.bybit.com/v5/market/kline?category=spot&symbol=${symbol}&interval=${tf.slice(0,-1)}&limit=30`],
+      ['BYBIT',`https://api.bybit.com/v5/market/kline?category=spot&symbol=${symbol}&interval=${bybitWatchInterval(tf)}&limit=30`],
     ] as const;
     try{
       const observations=await Promise.all(urls.map(async ([venue,url])=>{
