@@ -9946,6 +9946,10 @@ async function startServer() {
       }
     };
 
+    // Register disconnect handlers before the first write, including early backpressure.
+    res.once('close', cleanupStream);
+    res.once('error', cleanupStream);
+    req.once('aborted', cleanupStream);
     sseTickListeners.add(writeSpotTicks);
     if (systemControls.liveFeedModulesEnabled) {
       writeHeartbeat();
@@ -9965,9 +9969,7 @@ async function startServer() {
       }
     }
 
-    streamTimer = setInterval(writeHeartbeat, SUBSECOND_HEARTBEAT_INTERVAL_MS);
-    req.on('close', cleanupStream);
-    res.on('error', cleanupStream);
+    if (!closed) streamTimer = setInterval(writeHeartbeat, SUBSECOND_HEARTBEAT_INTERVAL_MS);
   });
 
   // Offloaded Backend Market Intelligence, Fundamental Criteria & Whale Netflow Evaluation
