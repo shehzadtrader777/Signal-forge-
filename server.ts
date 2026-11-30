@@ -260,6 +260,7 @@ import {
   parseBybitFiveMinuteKlines,
   computeRelativeVolumeObservation,
 } from './src/lib/realVolumeCandles';
+import {SCALP_INTERVALS,inspectScalpCandles,combineScalpObservations,type ScalpInterval} from './src/lib/scalpResearch';
 import {
   DEFAULT_MAX_EXECUTION_SLIPPAGE_PCT,
   MAX_WS_RECONNECT_ATTEMPTS,
@@ -8148,6 +8149,35 @@ async function startServer() {
       interval,
       candles: generateDeterministicCandles(symbol, interval, limit, undefined, refPrice),
     });
+  });
+
+  // Owner-only short-interval spot research. Never feeds execution or published signals.
+  app.get('/api/research/scalp-watch', requireOperatorAuth, requireMasterControlOwner, createRateLimiter('scalp_watch', 12, 60_000), async (req,res) => {
+    res.setHeader('Cache-Control','no-store');
+    const symbol=req.query.symbol, interval=req.query.interval;
+    if(typeof symbol!=='string'||!['BTCUSDT','ETHUSDT','SOLUSDT','BNBUSDT','XRPUSDT'].includes(symbol)||typeof interval!=='string'||!SCALP_INTERVALS.includes(interval as ScalpInterval)){
+      return res.status(400).json({ok:false,code:'INVALID_SCOPE',executionAllowed:false,publicationAllowed:false});
+    }
+    const tf=interval as ScalpInterval;
+    const now=Date.now();
+    const controller=new AbortController();
+    const timer=setTimeout(()=>controller.abort(),4500);
+    const urls=[
+      ['BINANCE',`https://api.binance.com/api/v3/klines?symbol=${symbol}&interval=${tf}&limit=30`],
+      ['BYBIT',`https://api.bybit.com/v5/market/kline?category=spot&symbol=${symbol}&interval=${tf.slice(0,-1)}&limit=30`],
+    ] as const;
+    try{
+      const observations=await Promise.all(urls.map(async ([venue,url])=>{
+        try{
+          const response=await fetch(url,{signal:controller.signal,redirect:'error',headers:{Accept:'application/json'}});
+          if(!response.ok)return null;
+          const data=await response.json();
+          const raw=venue==='BINANCE'?data:data?.retCode===0&&data?.result?.symbol===symbol&&data?.result?.category==='spot'?data.result.list:null;
+          return inspectScalpCandles(venue,tf,raw,now);
+        }catch{return null;}
+      }));
+      return res.json({ok:true,symbol,checkedAtMs:now,source:'CLOSED_PUBLIC_SPOT_CANDLES',...combineScalpObservations(tf,observations[0],observations[1])});
+    }finally{clearTimeout(timer);}
   });
 
   // Staging-only read-only exchange volume scanner, owner/operator authenticated.
