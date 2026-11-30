@@ -54,6 +54,12 @@ for route in ["/api/autonomous/state","/api/autonomous/tune","/api/autonomous/li
     check(route, 200, response_header=("Cache-Control", "no-store"))
 for route in ["/api/autonomous/tune","/api/autonomous/emergency-liquidate","/api/autonomous/toggle","/api/autonomous/tick","/api/arbitrage/execute","/api/copy-trading/toggle","/api/copy-trading/mirror","/api/reports/performance","/api/forge-capital/config","/api/forge-capital/reconcile","/api/forge-capital/module-status","/api/forge-capital/route","/api/forge-capital/api-error","/api/step2/approve-execute","/api/forge-capital/failsafe/challenge","/api/forge-capital/failsafe/recover"]:
     check(route, 401, {}, authorized=False)
+check("/api/pipeline/dashboard-snapshot", 401, authorized=False)
+pipeline = check("/api/pipeline/dashboard-snapshot", 200, response_header=("Cache-Control", "no-store"))
+assert pipeline["provenance"] == "SHARED_UNVERIFIED_PIPELINE"
+assert pipeline["personalLedger"] is False and pipeline["settlementVerified"] is False
+for route in ["/api/pipeline/entry-zone/execute", "/api/pipeline/pre-pump/execute-support", "/api/pipeline/telegram-queue/retry"]:
+    check(route, 401, {}, authorized=False)
 check("/api/portfolio/state", 401, authorized=False)
 portfolio_snapshot = check("/api/portfolio/state", 200, response_header=("Cache-Control", "no-store"))
 assert portfolio_snapshot["personalPortfolio"] is False and portfolio_snapshot["settlementVerified"] is False
@@ -90,6 +96,10 @@ uid = base64.urlsafe_b64encode(b"fixture-operator").decode().rstrip("=")
 payload = "v2." + uid + ".SUPER_ADMIN." + str(int(time.time() * 1000) + 60000) + ".fixture-nonce"
 signature = hmac.new(os.environ["SESSION_SIGNING_KEY"].encode(), payload.encode(), hashlib.sha256).hexdigest()
 legacy = payload + "." + signature
+check("/api/pipeline/dashboard-snapshot", 403, code="OWNER_CONTROL_REQUIRED", authorized=False,
+      extra_headers={"X-Signal-Session": legacy})
+for route in ["/api/pipeline/entry-zone/execute", "/api/pipeline/pre-pump/execute-support", "/api/pipeline/telegram-queue/retry"]:
+    check(route, 403, {}, "OWNER_CONTROL_REQUIRED", authorized=False, extra_headers={"X-Signal-Session": legacy})
 check("/api/fable/evolve", 403, {}, "OWNER_CONTROL_REQUIRED", authorized=False,
       extra_headers={"X-Signal-Session": legacy})
 check("/api/fable/evolve", 401, {}, "CURRENT_IDENTITY_NOT_OPERATOR", authorized=False,
