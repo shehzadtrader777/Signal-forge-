@@ -1,0 +1,35 @@
+/* Shared Forge palette, independent of terminal styles. */
+.sf-news{--news-surface:var(--neo-surface,#222426);--news-base:var(--neo-bg,#151719);--news-ink:var(--neo-ink,#F6F1E9);--news-muted:var(--neo-muted,#B9B1A7);--news-accent:var(--neo-accent,#D2A66A);display:grid;grid-template-columns:minmax(0,.95fr) minmax(0,1.05fr);align-items:center;gap:clamp(24px,5vw,72px);padding:clamp(32px,6vw,80px) 0;color:var(--news-ink);scroll-margin-top:80px}
+.sf-news-copy,.sf-news-panel{min-width:0}
+.sf-news .sf-news-kicker{display:flex;align-items:center;gap:8px;color:var(--news-accent);font-size:11px;line-height:1.5;letter-spacing:.13em;font-weight:800}
+.sf-news h2{font-size:clamp(32px,4.3vw,58px);letter-spacing:-.05em;line-height:1.12;font-weight:800;margin:16px 0;color:var(--news-ink)}
+.sf-news h2 span{color:var(--news-accent)}
+.sf-news-lead{font-size:15px;line-height:1.8;color:var(--news-muted);max-width:540px}
+.sf-news-process{display:grid;gap:16px;margin:28px 0;padding:0;list-style:none}
+.sf-news-process li{display:flex;align-items:flex-start;gap:13px}
+.sf-news-process svg{color:var(--news-accent);flex-shrink:0;margin-top:3px}
+.sf-news-process h3{font-size:14px;font-weight:800;line-height:1.5;color:var(--news-ink);margin:0 0 2px}
+.sf-news-process p{font-size:13px;line-height:1.6;color:var(--news-muted);margin:0}
+.sf-news-roadmap-link{display:inline-flex;align-items:center;gap:9px;color:var(--news-accent);font-size:13px;font-weight:750;text-decoration:underline;text-underline-offset:4px}
+.sf-news-panel{padding:clamp(18px,3vw,32px);border:1px solid color-mix(in srgb,var(--news-accent) 48%,transparent);border-radius:28px;background:var(--news-surface);box-shadow:var(--neo-shadow,0 16px 45px #0003)}
+.sf-news-panel-header,.sf-news-event{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.sf-news-status,.sf-news-impact{font-size:11px;font-weight:700;color:var(--news-accent);padding:5px 9px;border:1px solid color-mix(in srgb,var(--news-accent) 55%,transparent);border-radius:99px}
+.sf-news-event{margin:24px 0 20px}
+.sf-news-event p,.sf-news-question{font-size:13px;line-height:1.6;color:var(--news-muted)}
+.sf-news-event h3{font-size:30px;font-weight:800;letter-spacing:-.04em;color:var(--news-ink);margin:2px 0}
+.sf-news-options{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin:12px 0 16px}
+.sf-news-options button{min-height:48px;padding:8px 6px;border:1px solid color-mix(in srgb,var(--news-muted) 60%,transparent);border-radius:12px;background:var(--news-base);color:var(--news-ink);font-size:12px;font-weight:700;line-height:1.35;cursor:pointer}
+.sf-news-options button[aria-pressed=true]{border-color:var(--news-accent);background:var(--news-accent);color:#151719}
+.neo-page[data-neo-theme="light"] .sf-news-options button[aria-pressed=true]{color:#fff}
+.sf-news :is(button,a):focus-visible{outline:3px solid var(--news-accent);outline-offset:3px}
+.sf-news-response{background:var(--news-base);border:1px solid color-mix(in srgb,var(--news-muted) 30%,transparent);padding:18px;border-radius:16px;min-height:180px}
+.sf-news-response h3{font-size:20px;font-weight:800;color:var(--news-ink);margin:9px 0 5px}
+.sf-news-response p{font-size:13px;line-height:1.65;color:var(--news-muted)}
+.sf-news-response .sf-news-direction{color:var(--news-ink);font-weight:700;margin-bottom:10px}
+.sf-news-window{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:18px 0;color:var(--news-muted);font-size:11px;font-weight:750}
+.sf-news-window span:first-child{margin-right:auto;letter-spacing:.08em}
+.sf-news-window span:not(:first-child){padding:6px 12px;border-radius:8px;border:1px solid color-mix(in srgb,var(--news-muted) 40%,transparent)}
+.sf-news-note{display:flex;align-items:flex-start;gap:8px;font-size:12px;line-height:1.65;color:var(--news-muted);margin:0}
+.sf-news-note svg{flex-shrink:0;margin-top:2px;color:var(--news-accent)}
+@media(max-width:850px){.sf-news{grid-template-columns:1fr}.sf-news-panel{max-width:680px;width:100%}}
+@media(max-width:360px){.sf-news-options{grid-template-columns:1fr}}
