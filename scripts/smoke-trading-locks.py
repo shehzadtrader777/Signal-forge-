@@ -44,6 +44,38 @@ else:
 # Verify the public/owner boundary and financial provenance before emergency halt.
 monitor = check("/api/monitor/health", 200, authorized=False, response_header=("Cache-Control", "no-store"))
 assert monitor["monitor"]["lastHealAction"] == "Detailed recovery diagnostics are private."
+
+# Exercise the real SSE route twice: reconnect after client disconnect,
+# parse a complete heartbeat event, and verify its public projection.
+def check_monitor_stream():
+    request = urllib.request.Request("http://127.0.0.1:3000/api/monitor/stream",
+                                     headers={"Accept": "text/event-stream"})
+    with urllib.request.urlopen(request, timeout=5) as response:
+        assert response.status == 200
+        assert response.headers.get("Content-Type", "").startswith("text/event-stream")
+        assert "no-store" in response.headers.get("Cache-Control", "")
+        event, data_lines = None, []
+        for _ in range(30):
+            raw = response.readline(65537)
+            assert raw and len(raw) <= 65536, "Missing or oversized SSE line"
+            line = raw.decode("utf-8").rstrip("\r\n")
+            if line.startswith("event:"):
+                event = line.split(":", 1)[1].strip()
+            elif line.startswith("data:"):
+                data_lines.append(line.split(":", 1)[1].lstrip())
+            elif not line:
+                if event == "heartbeat":
+                    heartbeat = json.loads("\n".join(data_lines))
+                    assert heartbeat["lastHealAction"] == "Detailed recovery diagnostics are private."
+                    assert set(heartbeat) == set(monitor["monitor"]), "Unexpected SSE diagnostic fields"
+                    return
+                event, data_lines = None, []
+        raise AssertionError("Heartbeat missing from monitor stream")
+
+check_monitor_stream()
+check_monitor_stream()
+print("SSE heartbeat privacy and reconnect verified")
+
 for route in ["/api/alerts/history", "/api/digest/status"]:
     check(route, 401, authorized=False)
     check(route, 200, response_header=("Cache-Control", "no-store"))
