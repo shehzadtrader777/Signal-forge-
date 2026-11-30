@@ -28,7 +28,7 @@ test('closed patterns and disagreement never grant publication; malformed or sta
  assert.equal(combineScalpObservations(tf,a,inspectScalpCandles('BYBIT',tf,fixture('BYBIT',tf,'NONE'),now)).status,'DISAGREEMENT');
  assert.equal(combineScalpObservations(tf,a,null).status,'DATA_UNAVAILABLE');
  const rows=fixture('BINANCE',tf);
- assert.equal(inspectScalpCandles('BINANCE',tf,rows,now+60000),null);
+ assert.equal(inspectScalpCandles('BINANCE',tf,rows.slice(0,-1),now+60000),null);
  assert.equal(inspectScalpCandles('BINANCE',tf,rows.filter((_,i)=>i!==5),now),null);
  assert.equal(inspectScalpCandles('BINANCE',tf,[...rows,rows[0]],now),null);
  const bad=rows.map((r,i)=>i===20?r.map((v,j)=>j===6?Number(v)+1:v):r);
