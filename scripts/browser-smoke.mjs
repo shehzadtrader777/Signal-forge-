@@ -40,6 +40,14 @@ try {
       await page.waitForURL(base+'/',{timeout:30000});
       await page.getByTestId('public-home-page').waitFor({timeout:30000});
     });
+    await check('guest trading desk and research endpoint denied',async()=>{
+      await page.goto(base+'/trading-desk',{waitUntil:'domcontentloaded'});
+      await page.waitForURL(base+'/login',{timeout:30000});
+      await page.getByRole('heading',{name:'Sign In to Signal Forge'}).waitFor({timeout:30000});
+      const response=await context.request.get(base+'/api/research/scalp-watch?symbol=BTCUSDT&interval=1m');
+      assert.ok([401,403].includes(response.status()),'Anonymous research request must be denied');
+      assert.equal(await page.getByTestId('trading-style-desk').count(),0);
+    });
     await check('Sentinel artwork and public footer',async()=>{
       await page.goto(base+'/welcome',{waitUntil:'domcontentloaded'});
       const hero=page.getByTestId('sentinel-hero');
