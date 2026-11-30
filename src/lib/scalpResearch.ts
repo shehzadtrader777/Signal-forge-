@@ -1,13 +1,17 @@
 /** Crypto spot research only. No order, publication, predictive guarantee or
- * synthetic candle fallback. 1/3/5m are deliberately outside the legacy engine. */
+ * synthetic candle fallback. Short intervals stay outside the legacy execution engine. */
 export const SCALP_INTERVALS=['1m','3m','5m'] as const;
-export type ScalpInterval=typeof SCALP_INTERVALS[number];
+export const WATCH_INTERVALS=['1m','3m','5m','15m','1h','4h','1d'] as const;
+export type ScalpInterval=typeof WATCH_INTERVALS[number];
 export type ScalpVenue='BINANCE'|'BYBIT';
 export type ScalpPattern='NEAR_UPPER'|'NEAR_LOWER'|'CLOSED_ABOVE'|'CLOSED_BELOW'|'NONE';
-const widths:Record<ScalpInterval,number>={'1m':60000,'3m':180000,'5m':300000};
+export const WATCH_INTERVAL_MS:Readonly<Record<ScalpInterval,number>>=Object.freeze({'1m':60000,'3m':180000,'5m':300000,'15m':900000,'1h':3600000,'4h':14400000,'1d':86400000});
+const widths=WATCH_INTERVAL_MS;
+export function nextWatchClose(interval:ScalpInterval,nowMs:number){return (Math.floor(nowMs/widths[interval])+1)*widths[interval];}
+export function bybitWatchInterval(interval:ScalpInterval){return ({'1m':'1','3m':'3','5m':'5','15m':'15','1h':'60','4h':'240','1d':'D'} as const)[interval];}
 const numeric=(v:unknown)=>typeof v==='number'||(typeof v==='string'&&v.trim()!=='')?Number(v):NaN;
 export function inspectScalpCandles(venue:ScalpVenue,interval:ScalpInterval,raw:unknown,nowMs:number){
- if(!SCALP_INTERVALS.includes(interval)||!['BINANCE','BYBIT'].includes(venue)||!Array.isArray(raw)||raw.length>100||!Number.isSafeInteger(nowMs)||nowMs<=0)return null;
+ if(!WATCH_INTERVALS.includes(interval)||!['BINANCE','BYBIT'].includes(venue)||!Array.isArray(raw)||raw.length>100||!Number.isSafeInteger(nowMs)||nowMs<=0)return null;
  const width=widths[interval],expectedClose=Math.floor(nowMs/width)*width;
  const seen=new Set<number>();
  const bars:{start:number;close:number;high:number;low:number;volume:number}[]=[];
