@@ -1,7 +1,7 @@
 import {createHmac} from 'node:crypto';
 import {validateDemoAccountResponse} from './step3ReadinessAudit';
 export const SCOPED_BINANCE_DEMO_ENDPOINT='https://testnet.binance.vision/api/v3/account';
-type ResultCode='AUTHENTICATED_READ_ONLY'|'CREDENTIALS_INVALID'|'AUTH_REJECTED'|'RESPONSE_UNVERIFIED'|'WITHDRAWAL_FLAG_NOT_CLEAR'|'NETWORK_UNAVAILABLE';
+type ResultCode='AUTHENTICATED_READ_ONLY'|'CREDENTIALS_INVALID'|'AUTH_REJECTED'|'RESPONSE_UNVERIFIED'|'WITHDRAWAL_FLAG_NOT_CLEAR'|'ACCOUNT_IDENTITY_UNVERIFIED'|'ACCOUNT_IDENTITY_MISMATCH'|'NETWORK_UNAVAILABLE';
 export interface ScopedDemoVerification {
  readonly ok:boolean;
  readonly code:ResultCode;
@@ -17,9 +17,13 @@ const validKey=(v:unknown):v is string=>typeof v==='string'&&/^[A-Za-z0-9]{32,12
  * of API-key-specific permissions; independent permission and ownership checks remain necessary. */
 export async function verifyScopedBinanceDemoCredentials(
  apiKey:unknown, apiSecret:unknown,
- options:{fetcher?:typeof fetch;now?:()=>number}={}
+ options:{fetcher?:typeof fetch;now?:()=>number;expectedProviderUid?:string}={}
 ):Promise<ScopedDemoVerification>{
  if(!validKey(apiKey)||!validKey(apiSecret))return result('CREDENTIALS_INVALID');
+ // The expected provider UID must be obtained independently in trusted staging,
+ // not learned from this response or supplied by a browser.
+ const expected=options.expectedProviderUid;
+ if(expected!==undefined && (typeof expected!=='string'||!(/^[1-9][0-9]{0,19}$/).test(expected)))return result('ACCOUNT_IDENTITY_UNVERIFIED');
  const now=(options.now??Date.now)();
  if(!Number.isSafeInteger(now)||now<=0)return result('CREDENTIALS_INVALID');
  const query='timestamp='+now+'&recvWindow=5000';
@@ -33,6 +37,13 @@ export async function verifyScopedBinanceDemoCredentials(
   const body:unknown=await response.json();
   if(!validateDemoAccountResponse('BINANCE_TESTNET',body))return result('RESPONSE_UNVERIFIED');
   if((body as Record<string,unknown>).canWithdraw!==false)return result('WITHDRAWAL_FLAG_NOT_CLEAR');
+  if(expected!==undefined){
+   const raw=(body as Record<string,unknown>).uid;
+   // JSON numbers above MAX_SAFE_INTEGER cannot be compared without precision loss.
+   const actual=typeof raw==='number'&&Number.isSafeInteger(raw)&&raw>0?String(raw):typeof raw==='string'&&/^[1-9][0-9]{0,19}$/.test(raw)?raw:null;
+   if(actual===null)return result('ACCOUNT_IDENTITY_UNVERIFIED');
+   if(actual!==expected)return result('ACCOUNT_IDENTITY_MISMATCH');
+  }
   return result('AUTHENTICATED_READ_ONLY');
  }catch{return result('NETWORK_UNAVAILABLE');}
 }
