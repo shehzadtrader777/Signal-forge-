@@ -110,3 +110,7 @@ Implement adapters incrementally using mock fixtures and official sandbox endpoi
 - Shared alert history and digest status, email enqueue and digest dispatch require operator plus owner authorization. Reads are non-cacheable. Alert/history views remount on identity change and discard late private reads; the digest state clears on identity change and failed authorization. Personal alert delivery is not implemented by these shared endpoints.
 - Public monitor HTTP and SSE heartbeat use an explicit health projection with fixed recovery text, not raw diagnostic errors. Public Telegram feed excludes SUMMARY entries that can contain shared wallet values; private admin reporting remains separate. Public market tick streaming is unchanged.
 - Added container authorization and redaction regression checks. Remaining work includes full public post content review, SSE runtime validation, mutation feedback review, individual account/notification routing and provider staging acceptance. No live or production action performed.
+
+## SSE lifecycle follow-up
+- Register response disconnect/error and request-abort cleanup before initial stream writes; do not allocate a heartbeat timer after an early close or backpressure shutdown.
+- Isolated container smoke now opens and reconnects to the actual public SSE endpoint, validates event-stream and no-store headers, parses heartbeat JSON and checks its fields against the public HTTP health projection. Latest-head CI must verify the new checks. Real exchange feed, load and multi-replica staging acceptance remain outstanding.
