@@ -18,6 +18,7 @@ import {
 } from '../lib/tradeLifecycleLedger';
 import { useCommandControlStore } from '../store/useCommandControlStore';
 import { useTradingArchitectureStore } from '../store/useTradingArchitectureStore';
+import { NewsIntelligencePreview } from '../components/NewsIntelligencePreview';
 import { MarketExpansionRoadmap } from '../components/MarketExpansionRoadmap';
 import { PublicLiveMarketOverview } from '../components/PublicLiveMarketOverview';
 import { PublicTradeIdVerification } from '../components/PublicTradeIdVerification';
@@ -242,6 +243,7 @@ export function PublicHome() {
       </section>
 
       <MarketExpansionRoadmap />
+      <NewsIntelligencePreview />
 
       {/* 2. Lightweight Live Market Overview (Verified Market Data Only — Zero Trade Overlays) */}
       <PublicLiveMarketOverview />
