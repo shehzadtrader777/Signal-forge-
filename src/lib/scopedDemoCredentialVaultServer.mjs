@@ -1,5 +1,5 @@
 import { DatabaseSync } from 'node:sqlite';
-import { createCipheriv, createDecipheriv, createHmac, randomBytes } from 'node:crypto';
+import { createCipheriv, createDecipheriv, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -25,8 +25,25 @@ export class ScopedDemoCredentialVault {
     this.#db=new DatabaseSync(file);
     try {
       if(file!==':memory:')fs.chmodSync(file,0o600);
-      this.#db.exec("PRAGMA busy_timeout=3000; PRAGMA synchronous=FULL; CREATE TABLE IF NOT EXISTS scoped_demo_keys_v1 (account_id TEXT PRIMARY KEY, owner_uid TEXT NOT NULL, key_fingerprint TEXT UNIQUE NOT NULL, iv BLOB NOT NULL, tag BLOB NOT NULL, ciphertext BLOB NOT NULL);");
-      this.#db.exec("CREATE TABLE IF NOT EXISTS scoped_demo_retired_keys_v1 (key_fingerprint TEXT PRIMARY KEY); PRAGMA secure_delete=ON;");
+      this.#db.exec("PRAGMA busy_timeout=3000; PRAGMA synchronous=FULL; PRAGMA secure_delete=ON;");
+      this.#transaction(()=>{
+        this.#db.exec("CREATE TABLE IF NOT EXISTS scoped_demo_keys_v1 (account_id TEXT PRIMARY KEY, owner_uid TEXT NOT NULL, key_fingerprint TEXT UNIQUE NOT NULL, iv BLOB NOT NULL, tag BLOB NOT NULL, ciphertext BLOB NOT NULL); CREATE TABLE IF NOT EXISTS scoped_demo_retired_keys_v1 (key_fingerprint TEXT PRIMARY KEY); CREATE TABLE IF NOT EXISTS scoped_demo_vault_identity_v1 (id INTEGER PRIMARY KEY CHECK(id=1), salt BLOB NOT NULL, key_check BLOB NOT NULL);");
+        const identity=this.#db.prepare('SELECT salt,key_check FROM scoped_demo_vault_identity_v1 WHERE id=1').get();
+        const derive=salt=>createHmac('sha256',this.#key).update('scoped-demo-vault-identity-v1:').update(salt).digest();
+        if(identity){
+          if(!(identity.salt instanceof Uint8Array)||identity.salt.length!==32||
+             !(identity.key_check instanceof Uint8Array)||identity.key_check.length!==32||
+             !timingSafeEqual(derive(identity.salt),identity.key_check))throw new Error('SCOPED_VAULT_KEY_MISMATCH');
+        }else{
+          // Historical retired fingerprints cannot be revalidated under a new key.
+          // Never bootstrap key identity over an existing populated vault.
+          const active=this.#db.prepare('SELECT 1 AS present FROM scoped_demo_keys_v1 LIMIT 1').get();
+          const retired=this.#db.prepare('SELECT 1 AS present FROM scoped_demo_retired_keys_v1 LIMIT 1').get();
+          if(active||retired)throw new Error('SCOPED_VAULT_MIGRATION_REQUIRED');
+          const salt=randomBytes(32);
+          this.#db.prepare('INSERT INTO scoped_demo_vault_identity_v1(id,salt,key_check) VALUES(1,?,?)').run(salt,derive(salt));
+        }
+      });
     }catch(error){this.#db.close();this.#key.fill(0);throw error;}
   }
   #requireAccount(uid,accountId) {
