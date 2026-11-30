@@ -42,7 +42,14 @@ else:
     raise RuntimeError("Server unavailable")
 # No real exchange or cloud credentials: the container has --network none.
 # Verify the public/owner boundary and financial provenance before emergency halt.
-check("/api/monitor/health", 200, authorized=False)
+monitor = check("/api/monitor/health", 200, authorized=False, response_header=("Cache-Control", "no-store"))
+assert monitor["monitor"]["lastHealAction"] == "Detailed recovery diagnostics are private."
+for route in ["/api/alerts/history", "/api/digest/status"]:
+    check(route, 401, authorized=False)
+    check(route, 200, response_header=("Cache-Control", "no-store"))
+for route in ["/api/alerts/email", "/api/digest/dispatch"]:
+    check(route, 401, {}, authorized=False)
+
 check("/api/execution/state", 401, authorized=False)
 execution_snapshot = check("/api/execution/state", 200, response_header=("Cache-Control", "no-store"))
 assert execution_snapshot["personalLedger"] is False and execution_snapshot["settlementVerified"] is False
@@ -113,6 +120,10 @@ for route in ["/api/pipeline/entry-zone/execute", "/api/pipeline/pre-pump/execut
 for route in ["/api/notifications/health", "/api/notifications/ledger", "/api/notifications/settings"]:
     check(route, 403, code="OWNER_CONTROL_REQUIRED", authorized=False, extra_headers={"X-Signal-Session": legacy})
 for route in ["/api/notifications/settings", "/api/notifications/manual-digest", "/api/notifications/telegram/verify", "/api/notifications/policy", "/api/notifications/retry"]:
+    check(route, 403, {}, "OWNER_CONTROL_REQUIRED", authorized=False, extra_headers={"X-Signal-Session": legacy})
+for route in ["/api/alerts/history", "/api/digest/status"]:
+    check(route, 403, code="OWNER_CONTROL_REQUIRED", authorized=False, extra_headers={"X-Signal-Session": legacy})
+for route in ["/api/alerts/email", "/api/digest/dispatch"]:
     check(route, 403, {}, "OWNER_CONTROL_REQUIRED", authorized=False, extra_headers={"X-Signal-Session": legacy})
 check("/api/fable/evolve", 403, {}, "OWNER_CONTROL_REQUIRED", authorized=False,
       extra_headers={"X-Signal-Session": legacy})
