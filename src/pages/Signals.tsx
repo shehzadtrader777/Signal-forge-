@@ -1,3 +1,4 @@
+import { TradingStyleDesk } from '../components/TradingStyleDesk';
 import { CoinMark, SignalTimeMetadata } from '../components/SignalTimeMetadata';
 import { useEffect, useMemo, useState } from 'react';
 import { matchesSignalAge, matchesSignalTimeframe, type SignalAgeFilter, type SignalTimeframeFilter } from '../lib/signalTimeMetadata';
@@ -302,6 +303,8 @@ export function Signals() {
           </button>
         </div>
       </section>
+
+      <TradingStyleDesk scanTimeframe={signalTimeframe} onSelectTimeframe={setSignalTimeframe} />
 
       {/* Granular Master System Runtime Toggles */}
       <SystemControlsBar />
