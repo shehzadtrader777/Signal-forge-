@@ -37,6 +37,7 @@ import { useWorkspaceStore } from '../store/useWorkspaceStore';
 import { useApp } from '../context/AppContext';
 import { generateDeterministicCandles } from '../lib/marketData';
 import { apiFetch, hasVerifiedOperatorSession } from '../lib/apiClient';
+import { auth } from '../lib/firebase';
 import type { BackendExecutionPipelineSnapshot } from '../lib/executionPipeline';
 import { generateTopSignals, type TradingSignal } from '../lib/signals';
 import { runSmcVolumeProfileAgent, type SmcAgentAnalysis } from '../lib/smcAgent';
@@ -62,6 +63,7 @@ import {
 
 export function Dashboard() {
   const {
+    user,
     appLiveEnabled,
     selectedSymbol,
     setSelectedSymbol,
@@ -99,8 +101,14 @@ export function Dashboard() {
   const activeMonitorId = useWorkspaceStore((s) => s.activeMonitorId);
   const setActiveMonitor = useWorkspaceStore((s) => s.setActiveMonitor);
   const panels = useWorkspaceStore((s) => s.monitors[s.activeMonitorId].panels);
-  const [pipelineSnapshot, setPipelineSnapshot] =
-    useState<BackendExecutionPipelineSnapshot | null>(null);
+  const pipelineUid = user?.emailVerified === true ? user.uid : null;
+  const pipelineIdentity = useRef<{uid:string|null}>({uid:pipelineUid});
+  if (pipelineIdentity.current.uid !== pipelineUid) pipelineIdentity.current = {uid:pipelineUid};
+  const pipelineRequest = useRef(0);
+  const [pipelineRecord, setPipelineRecord] = useState<{
+    identity: {uid:string|null}; snapshot: BackendExecutionPipelineSnapshot;
+  } | null>(null);
+  const pipelineSnapshot = pipelineRecord?.identity === pipelineIdentity.current ? pipelineRecord.snapshot : null;
   const [initialWsGraceElapsed, setInitialWsGraceElapsed] = useState(false);
   const [inspectedSignalState, setInspectedSignalState] = useState<{
     signal: TradingSignal;
@@ -141,24 +149,42 @@ export function Dashboard() {
   );
 
   const fetchPipelineSnapshot = useCallback(async () => {
+    const identity = pipelineIdentity.current;
+    const request = ++pipelineRequest.current;
+    const currentUser = auth.currentUser;
+    const isCurrent = () => pipelineIdentity.current === identity &&
+      pipelineRequest.current === request && auth.currentUser === currentUser;
+    if (!identity.uid || currentUser?.uid !== identity.uid) {
+      setPipelineRecord(null);
+      return;
+    }
     try {
-      const res = await fetch('/api/pipeline/dashboard-snapshot');
-      if (!res.ok) return;
+      const res = await apiFetch('/api/pipeline/dashboard-snapshot', {cache:'no-store'});
+      if (!isCurrent()) return;
+      if (!res.ok) {setPipelineRecord(null);return;}
       const data = (await res.json()) as BackendExecutionPipelineSnapshot & {
-        snapshot?: BackendExecutionPipelineSnapshot;
+        provenance?: string; personalLedger?: boolean; settlementVerified?: boolean;
       };
-      const resolved = data?.snapshot ?? data;
-      if (resolved?.ok && Array.isArray(resolved.activeAwaitingSignals)) {
-        setPipelineSnapshot(resolved);
-      }
+      if (!isCurrent()) return;
+      if (data?.ok && data.provenance === 'SHARED_UNVERIFIED_PIPELINE' &&
+          data.personalLedger === false && data.settlementVerified === false &&
+          Array.isArray(data.activeAwaitingSignals)) {
+        setPipelineRecord({identity,snapshot:data});
+      } else setPipelineRecord(null);
     } catch {
-      // Keep last known snapshot on transient poll errors
+      if (isCurrent()) setPipelineRecord(null);
     }
   }, []);
 
-  useEffect(() => {
-    fetchPipelineSnapshot();
+  // Never install mutation response snapshots: refresh through the owner-authorized read.
+  const refreshAfterPipelineMutation = useCallback(() => {
+    void fetchPipelineSnapshot();
   }, [fetchPipelineSnapshot]);
+
+  useEffect(() => {
+    setPipelineRecord(null);
+    void fetchPipelineSnapshot();
+  }, [fetchPipelineSnapshot, pipelineUid]);
 
   useEffect(() => {
     if (!appLiveEnabled) return;
@@ -727,12 +753,14 @@ export function Dashboard() {
             {panels.agentSyncAudit && <AgentSyncAndRenderAuditPanel />}
 
             {/* Entry-Zone Validated Signal Cards & Zero-Clutter Backend Execution Logs */}
+            {(panels.activeEntryZoneSignals || panels.backendExecutionLogs || panels.prePumpSupportDesk) && <p className="text-xs text-slate-400">Shared owner-only pipeline · unverified execution state, not a personal ledger or verified settlement.</p>}
             {(panels.activeEntryZoneSignals || panels.backendExecutionLogs) && (
               <EntryZoneAndExecutionPanel
+                key={pipelineUid ?? 'signed-out'}
                 snapshot={pipelineSnapshot}
                 showActiveSignals={panels.activeEntryZoneSignals}
                 showExecutionLogs={panels.backendExecutionLogs}
-                onSnapshotUpdated={setPipelineSnapshot}
+                onSnapshotUpdated={refreshAfterPipelineMutation}
                 onSelectSymbol={setSelectedSymbol}
               />
             )}
@@ -743,9 +771,10 @@ export function Dashboard() {
             {/* Overhauled Pre-Pump Support Desk & Top Gainers (Immediate Support Execution + Hold Until Max Profit TP3) */}
             {panels.prePumpSupportDesk && (
               <TopGainersPanel
+                key={pipelineUid ?? 'signed-out'}
                 prioritizedSymbols={topSignals.map((s) => s.symbol)}
                 prePumpMonitor={pipelineSnapshot?.prePumpSupportMonitor}
-                onPipelineSnapshotUpdated={setPipelineSnapshot}
+                onPipelineSnapshotUpdated={refreshAfterPipelineMutation}
               />
             )}
 
