@@ -50,3 +50,40 @@ test('scoped credential vault is not imported by the active server',()=>{
  const source=fs.readFileSync(new URL('../../server.ts',import.meta.url),'utf8');
  assert.doesNotMatch(source,/scopedDemoCredentialVaultServer|ScopedDemoCredentialVault/);
 });
+
+test('rotation and revocation retire old key fingerprints atomically across reopen',()=>{
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'sf-vault-rotate-'));
+ const file=path.join(dir,'vault.sqlite');
+ const master=randomBytes(32);
+ const old={apiKey:'C'.repeat(64),apiSecret:'D'.repeat(64)};
+ const next={apiKey:'E'.repeat(64),apiSecret:'F'.repeat(64)};
+ const other={apiKey:'G'.repeat(64),apiSecret:'H'.repeat(64)};
+ const evidence={ownerUid:'user-a',accountId:'account-a',exchange:'BINANCE',environment:'TESTNET',ownershipVerified:true,keyPermissionsVerified:true,readAllowed:true,tradeAllowed:false,withdrawalAllowed:false};
+ const evidenceB={...evidence,ownerUid:'user-b',accountId:'account-b'};
+ let enabled=true,vault;
+ const lookup=(uid,venue,id)=>enabled&&venue==='BINANCE'&&((uid==='user-a'&&id==='account-a')||(uid==='user-b'&&id==='account-b'))?{id,ownerUid:uid,exchange:venue,environment:'DEMO',credentialEnvironment:'DEMO',enabled:true,sandboxVerified:true,withdrawalPermission:false}:null;
+ try{
+  vault=new ScopedDemoCredentialVault(file,master,lookup);
+  assert.equal(vault.rotateVerifiedReadOnly('user-a','account-a',next,evidence),false);
+  assert.equal(vault.enrollVerifiedReadOnly('user-a','account-a',old,evidence),true);
+  assert.equal(vault.enrollVerifiedReadOnly('user-b','account-b',other,evidenceB),true);
+  assert.equal(vault.rotateVerifiedReadOnly('user-a','account-a',other,evidence),false);
+  assert.deepEqual(vault.readForVerifiedAccount('user-a','account-a'),old);
+  assert.throws(()=>vault.rotateVerifiedReadOnly('user-a','account-a',next,{...evidence,tradeAllowed:true}),/SCOPED_CREDENTIAL_EVIDENCE_REQUIRED/);
+  assert.equal(vault.rotateVerifiedReadOnly('user-a','account-a',next,evidence),true);
+  assert.deepEqual(vault.readForVerifiedAccount('user-a','account-a'),next);
+  assert.equal(vault.rotateVerifiedReadOnly('user-b','account-b',old,evidenceB),false);
+  assert.equal(vault.revokeForOwner('user-b','account-a'),false);
+  vault.close();vault=undefined;
+  vault=new ScopedDemoCredentialVault(file,master,lookup);
+  assert.equal(vault.rotateVerifiedReadOnly('user-a','account-a',old,evidence),false);
+  enabled=false;
+  assert.equal(vault.revokeForOwner('user-a','account-a'),true);
+  assert.equal(vault.revokeForOwner('user-a','account-a'),false);
+  enabled=true;
+  assert.throws(()=>vault.readForVerifiedAccount('user-a','account-a'),/SCOPED_CREDENTIAL_UNAVAILABLE/);
+  assert.equal(vault.enrollVerifiedReadOnly('user-a','account-a',next,evidence),false);
+  assert.equal(vault.enrollVerifiedReadOnly('user-a','account-a',old,evidence),false);
+  assert.deepEqual(vault.readForVerifiedAccount('user-b','account-b'),other);
+ }finally{vault?.close();master.fill(0);fs.rmSync(dir,{recursive:true,force:true});}
+});
