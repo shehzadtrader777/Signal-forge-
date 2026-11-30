@@ -4,6 +4,7 @@ import { useApp } from '../context/AppContext';
 import { formatCryptoPrice } from '../lib/marketData';
 import { buildBacktestResearchUniverse } from '../lib/backtestUniverse';
 import { apiFetch } from '../lib/apiClient';
+import { auth } from '../lib/firebase';
 
 interface EmailDispatchRecord {
   id: string;
@@ -16,6 +17,11 @@ interface EmailDispatchRecord {
 }
 
 export function Alerts() {
+  const {user} = useApp();
+  return <AlertsIdentityScope key={user?.emailVerified === true ? user.uid : 'signed-out'} />;
+}
+
+function AlertsIdentityScope() {
   const {
     user,
     tickers,
@@ -42,15 +48,23 @@ export function Alerts() {
   const [sendingEmail, setSendingEmail] = useState(false);
 
   const loadHistory = () => {
-    fetch('/api/alerts/history')
-      .then((res) => res.json())
+    const identity = auth.currentUser;
+    const clear = () => {
+      setHistory([]); setOwnerEmail('configured recipient');
+      setResendConfigured(false); setTelegramConfigured(false);
+    };
+    if (!identity?.emailVerified) {clear();return;}
+    apiFetch('/api/alerts/history', {cache:'no-store'})
+      .then((res) => res.ok ? res.json() : null)
       .then((json) => {
-        if (json.ownerEmail) setOwnerEmail(json.ownerEmail);
+        if (auth.currentUser !== identity) return;
+        if (!json) {clear();return;}
+        setOwnerEmail(json.ownerEmail || 'configured recipient');
         setResendConfigured(Boolean(json.resendConfigured));
         setTelegramConfigured(Boolean(json.telegramConfigured));
         setHistory(Array.isArray(json.records) ? json.records : []);
       })
-      .catch(() => undefined);
+      .catch(() => {if(auth.currentUser === identity) clear();});
   };
 
   useEffect(() => {
