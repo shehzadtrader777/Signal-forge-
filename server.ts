@@ -9015,11 +9015,12 @@ async function startServer() {
   );
 
   // Backend Offloaded Event Pipeline: Entry-Zone Gated Signals, Auto-Executed Order Logs, Pre-Pump Support Monitor & Telegram Stabilizer
-  app.get('/api/pipeline/dashboard-snapshot', (_req, res) => {
-    return res.json(buildBackendExecutionPipelineSnapshot());
+  app.get('/api/pipeline/dashboard-snapshot', requireOperatorAuth, requireMasterControlOwner, (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    return res.json({...buildBackendExecutionPipelineSnapshot(), provenance:'SHARED_UNVERIFIED_PIPELINE', personalLedger:false, settlementVerified:false});
   });
 
-  app.post('/api/pipeline/entry-zone/execute', requireOperatorAuth, standardWriteRateLimit, async (req, res) => {
+  app.post('/api/pipeline/entry-zone/execute', requireOperatorAuth, requireMasterControlOwner, standardWriteRateLimit, async (req, res) => {
     if (!enforceMaintenanceOrderGate(res, { kind: 'NEW_ENTRY', source: 'AI_SIGNAL' })) return;
     const body = req.body || {};
     const signalId = String(body.signalId || '').trim();
@@ -9077,7 +9078,7 @@ async function startServer() {
     });
   });
 
-  app.post('/api/pipeline/pre-pump/execute-support', requireOperatorAuth, standardWriteRateLimit, async (req, res) => {
+  app.post('/api/pipeline/pre-pump/execute-support', requireOperatorAuth, requireMasterControlOwner, standardWriteRateLimit, async (req, res) => {
     if (!enforceMaintenanceOrderGate(res, { kind: 'NEW_ENTRY', source: 'AI_SIGNAL' })) return;
     const body = req.body || {};
     const symbol = String(body.symbol || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
@@ -9140,7 +9141,7 @@ async function startServer() {
     });
   });
 
-  app.post('/api/pipeline/telegram-queue/retry', requireOperatorAuth, standardWriteRateLimit, async (_req, res) => {
+  app.post('/api/pipeline/telegram-queue/retry', requireOperatorAuth, requireMasterControlOwner, standardWriteRateLimit, async (_req, res) => {
     const retriedCount = await flushTelegramStabilizerQueue();
     return res.json({
       ok: true,
