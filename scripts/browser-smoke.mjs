@@ -68,6 +68,25 @@ try {
         assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),'Welcome page must fit viewport');
       }
     });
+    await check('shared market expansion roadmap',async()=>{
+      for(const route of ['/','/welcome']){
+        await page.goto(base+route,{waitUntil:'domcontentloaded'});
+        const roadmap=page.getByTestId('market-expansion-roadmap');
+        await roadmap.waitFor({state:'visible',timeout:30000});
+        const verify=async()=>{
+          assert.deepEqual(await roadmap.locator('h3').allTextContents(),['Cryptocurrency','Forex','Options & Binary Options']);
+          assert.deepEqual(await roadmap.locator('[data-market]').evaluateAll(nodes=>nodes.map(n=>n.dataset.release)),['IN_DEVELOPMENT','NOT_RELEASED','NOT_RELEASED']);
+          assert.equal(await roadmap.locator('a,button').count(),0);
+          const cards=await roadmap.locator('.sf-roadmap-card').evaluateAll(nodes=>nodes.map(n=>({left:n.getBoundingClientRect().left,right:n.getBoundingClientRect().right})));
+          assert.ok(cards.every(c=>c.left>=-1&&c.right<=viewport.width+1),'Roadmap fits viewport');
+        };
+        await verify();
+        if(route==='/welcome')for(const theme of ['Dark Forge','Light Forge']){
+          await page.getByRole('button',{name:theme,exact:true}).click();
+          await verify();
+        }
+      }
+    });
     await check('pricing route',async()=>{
       await page.goto(base+'/welcome',{waitUntil:'domcontentloaded'});
       const mark=page.getByTestId('forge-brand-mark');
