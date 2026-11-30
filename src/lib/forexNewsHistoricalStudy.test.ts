@@ -1,0 +1,30 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {runNewsHistoricalStudy,type NewsHistoricalEvent,type NewsStudyConfig} from './forexNewsHistoricalStudy';
+const day=86400000,start=1800000000000;
+const cfg:NewsStudyConfig={pair:'EUR/USD',horizonMs:60000,trainUntilMs:start+12*day,calibrationUntilMs:start+18*day,testUntilMs:start+24*day,minTrain:12,minCalibration:6,minTest:6,minBucket:3,flatPips:1};
+const rows:NewsHistoricalEvent[]=Array.from({length:24},(_,i)=>{
+ const t=start+i*day+3600000,category=i%3;
+ const move=category===0?.001:category===1?-.001:0;
+ return {eventId:'fixture-'+i,pair:'EUR/USD',eventType:'CPI_MM',scheduledAtMs:t,releasedAtMs:t,featureAsOfMs:t-600000,featureReceivedAtMs:t-599000,featureModelFitThroughMs:t-86400000,feature:category===0?'INFLATION_NOWCAST_HOT':category===1?'INFLATION_NOWCAST_COOL':'INFLATION_NOWCAST_NEUTRAL',featureEvidenceId:'feature-'+i,horizonMs:60000,before:{atMs:t-1000,receivedAtMs:t-900,bid:1.09995,ask:1.10005},after:{atMs:t+60000,receivedAtMs:t+60100,bid:1.09995+move,ask:1.10005+move},quoteSource:'MASSIVE',provenance:'SYNTHETIC_FIXTURE'};
+});
+test('chronological fixture study calibrates against a training-only baseline and never publishes',()=>{
+ const r=runNewsHistoricalStudy(rows,cfg);
+ assert.equal(r.ok,true);
+ if(!r.ok)return;
+ assert.deepEqual(r.counts,{train:12,calibration:6,test:6});
+ assert.equal(r.provenance,'SYNTHETIC_FIXTURE');
+ assert.equal(r.selectedShrinkageWeight,1);
+ assert.ok(r.testBrier<r.baselineBrier);
+ assert.equal(r.publicationAllowed,false);assert.equal(r.executionAllowed,false);
+ for(const c of r.reliability)assert.equal(c.bins.reduce((s,b)=>s+b.count,0),6);
+ const changed=rows.map((x,i)=>i<18?x:{...x,after:{...x.after,bid:1.1,ask:1.1001}});
+ const other=runNewsHistoricalStudy(changed,cfg);
+ assert.equal(other.ok,true);
+ if(other.ok){assert.equal(other.selectedShrinkageWeight,r.selectedShrinkageWeight);assert.equal(other.calibrationBrier,r.calibrationBrier);}
+});
+test('event study denies lookahead, duplicate events, mixed source and sample shortages',()=>{
+ const patches:Partial<NewsHistoricalEvent>[]=[{eventId:rows[1].eventId},{releasedAtMs:rows[1].releasedAtMs},{featureReceivedAtMs:rows[0].releasedAtMs},{featureModelFitThroughMs:rows[0].featureAsOfMs},{before:{...rows[0].before,receivedAtMs:rows[0].releasedAtMs}},{quoteSource:'TWELVE_DATA'},{provenance:'UNVERIFIED_HISTORICAL'},{after:{...rows[0].after,receivedAtMs:cfg.trainUntilMs}}];
+ for(const patch of patches)assert.equal(runNewsHistoricalStudy([{...rows[0],...patch},...rows.slice(1)],cfg).ok,false);
+ assert.equal(runNewsHistoricalStudy(rows.slice(0,23),cfg).ok,false);
+});
