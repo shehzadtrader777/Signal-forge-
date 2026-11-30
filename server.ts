@@ -8453,7 +8453,7 @@ async function startServer() {
     });
   });
 
-  app.post('/api/alerts/email', requireOperatorAuth, standardWriteRateLimit, async (req, res) => {
+  app.post('/api/alerts/email', requireOperatorAuth, requireMasterControlOwner, standardWriteRateLimit, async (req, res) => {
     const {
       type,
       symbol,
@@ -8601,7 +8601,8 @@ async function startServer() {
     });
   });
 
-  app.get('/api/digest/status', (_req, res) => {
+  app.get('/api/digest/status', requireOperatorAuth, requireMasterControlOwner, (_req, res) => {
+    res.setHeader('Cache-Control','no-store');
     const decision = evaluateDigestSchedule(signalDigestState, Date.now(), false);
     res.json({
       ok: true,
@@ -8620,13 +8621,14 @@ async function startServer() {
     });
   });
 
-  app.post('/api/digest/dispatch', requireOperatorAuth, standardWriteRateLimit, async (req, res) => {
+  app.post('/api/digest/dispatch', requireOperatorAuth, requireMasterControlOwner, standardWriteRateLimit, async (req, res) => {
     const force = req.body?.force !== false;
     const outcome = await dispatchThreeHourSignalDigest(force);
     res.json({ ok: true, ...outcome });
   });
 
-  app.get('/api/alerts/history', (_req, res) => {
+  app.get('/api/alerts/history', requireOperatorAuth, requireMasterControlOwner, (_req, res) => {
+    res.setHeader('Cache-Control','no-store');
     res.json({
       ownerEmail: OWNER_EMAIL ? maskEmailAddress(OWNER_EMAIL) : 'Not configured',
       whatsappUrl: WHATSAPP_URL || null,
@@ -8665,8 +8667,8 @@ async function startServer() {
       botAuthVerified:
         healthOverview.telegram.state === 'AUTHENTICATED' ||
         healthOverview.telegram.state === 'DELIVERY_ACCEPTED',
-      posts: telegramChannelFeed,
-      structuredSignals: publicSignalStreamLog.map(({id,stream,channelName,symbol,direction,entryPrice,exitPrice,stopLoss,confidence,riskRewardRatio,timeframe,timestamp}) => ({id,stream,channelName,symbol,direction,entryPrice,exitPrice,stopLoss,confidence,riskRewardRatio,timeframe,timestamp})),
+      posts: telegramChannelFeed.filter((post) => post.direction !== 'SUMMARY'),
+      structuredSignals: publicSignalStreamLog.filter((signal) => signal.direction !== 'SUMMARY').map(({id,stream,channelName,symbol,direction,entryPrice,exitPrice,stopLoss,confidence,riskRewardRatio,timeframe,timestamp}) => ({id,stream,channelName,symbol,direction,entryPrice,exitPrice,stopLoss,confidence,riskRewardRatio,timeframe,timestamp})),
     });
   });
 
@@ -9856,10 +9858,23 @@ async function startServer() {
   });
 
   // Autonomous Backend Monitoring Agent Health & Sub-Second SSE Heartbeat Stream (Spot Priority)
+  // Public market health never exposes raw provider errors, URLs or recovery diagnostics.
+  const publicMonitorSnapshot = (): BackendHealthSnapshot => ({
+    status: monitorState.status, heartbeatSeq: monitorState.heartbeatSeq,
+    uptimeSec: monitorState.uptimeSec, eventLoopLagMs: monitorState.eventLoopLagMs,
+    wsChannelStatus: monitorState.wsChannelStatus, spotFeedStatus: monitorState.spotFeedStatus,
+    futuresFeedStatus: monitorState.futuresFeedStatus, cmcStatus: monitorState.cmcStatus,
+    anomaliesIsolatedCount: monitorState.anomaliesIsolatedCount, staleFeedCount: monitorState.staleFeedCount,
+    autoHealCount: monitorState.autoHealCount, selfHealLatencyMs: monitorState.selfHealLatencyMs,
+    lastHealAction: 'Detailed recovery diagnostics are private.',
+    lastHeartbeatAt: monitorState.lastHeartbeatAt, backendWsConnected: monitorState.backendWsConnected,
+    wsLastFrameAgeMs: monitorState.wsLastFrameAgeMs,
+  });
   app.get('/api/monitor/health', (_req, res) => {
+    res.setHeader('Cache-Control','no-store');
     res.json({
       ok: true,
-      monitor: monitorState,
+      monitor: publicMonitorSnapshot(),
       syncEpoch: serverSyncEpoch,
       spotSource: spotFeedSource,
       futuresSource: futuresFeedSource,
@@ -9874,7 +9889,7 @@ async function startServer() {
       return res.status(503).json({ ok:false, error:'Monitor stream capacity reached, retry shortly.' });
     }
     res.setHeader('Content-Type', 'text/event-stream');
-    res.setHeader('Cache-Control', 'no-cache');
+    res.setHeader('Cache-Control', 'no-store');
     res.setHeader('Connection', 'keep-alive');
     res.flushHeaders?.();
 
@@ -9904,7 +9919,7 @@ async function startServer() {
           cleanupStream();
           return;
         }
-        if (!res.write(`event: heartbeat\ndata: ${JSON.stringify(monitorState)}\n\n`)) {
+        if (!res.write(`event: heartbeat\ndata: ${JSON.stringify(publicMonitorSnapshot())}\n\n`)) {
           cleanupStream();
         }
       } catch {
