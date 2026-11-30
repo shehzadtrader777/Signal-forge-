@@ -36,9 +36,7 @@ test('offline scoped vault encrypts credentials, rejects foreign accounts and re
   enabled=false;
   assert.throws(()=>vault.readForVerifiedAccount('user-a','account-a'),/SCOPED_ACCOUNT_UNAVAILABLE/);
   enabled=true;vault.close();vault=undefined;
-  vault=new ScopedDemoCredentialVault(file,randomBytes(32),lookup);
-  assert.throws(()=>vault.readForVerifiedAccount('user-a','account-a'),/SCOPED_CREDENTIAL_UNAVAILABLE/);
-  vault.close();vault=undefined;
+  assert.throws(()=>new ScopedDemoCredentialVault(file,randomBytes(32),lookup),/SCOPED_VAULT_KEY_MISMATCH/);
   const db=new DatabaseSync(file);
   try{db.prepare("UPDATE scoped_demo_keys_v1 SET tag=? WHERE account_id=?").run(Buffer.alloc(16),'account-a');}finally{db.close();}
   vault=new ScopedDemoCredentialVault(file,master,lookup);
@@ -86,4 +84,42 @@ test('rotation and revocation retire old key fingerprints atomically across reop
   assert.equal(vault.enrollVerifiedReadOnly('user-a','account-a',old,evidence),false);
   assert.deepEqual(vault.readForVerifiedAccount('user-b','account-b'),other);
  }finally{vault?.close();master.fill(0);fs.rmSync(dir,{recursive:true,force:true});}
+});
+
+test('wrong master key is denied even after all active credentials are revoked',()=>{
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'sf-vault-identity-'));
+ const file=path.join(dir,'vault.sqlite');
+ const master=randomBytes(32);
+ const wrong=randomBytes(32);
+ const lookup=(uid,venue,id)=>({id,ownerUid:uid,exchange:venue,environment:'DEMO',credentialEnvironment:'DEMO',enabled:true,sandboxVerified:true,withdrawalPermission:false});
+ const evidence={ownerUid:'user-a',accountId:'account-a',exchange:'BINANCE',environment:'TESTNET',ownershipVerified:true,keyPermissionsVerified:true,readAllowed:true,tradeAllowed:false,withdrawalAllowed:false};
+ const credentials={apiKey:'I'.repeat(64),apiSecret:'J'.repeat(64)};
+ let vault;
+ try{
+  vault=new ScopedDemoCredentialVault(file,master,lookup);
+  assert.equal(vault.enrollVerifiedReadOnly('user-a','account-a',credentials,evidence),true);
+  assert.equal(vault.revokeForOwner('user-a','account-a'),true);
+  vault.close();vault=undefined;
+  assert.throws(()=>new ScopedDemoCredentialVault(file,wrong,lookup),/SCOPED_VAULT_KEY_MISMATCH/);
+  vault=new ScopedDemoCredentialVault(file,master,lookup);
+  assert.equal(vault.enrollVerifiedReadOnly('user-a','account-a',credentials,evidence),false);
+ }finally{vault?.close();master.fill(0);wrong.fill(0);fs.rmSync(dir,{recursive:true,force:true});}
+});
+
+test('populated legacy vault without master-key identity cannot silently adopt a key',()=>{
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'sf-vault-legacy-'));
+ const file=path.join(dir,'vault.sqlite');
+ const master=randomBytes(32);
+ try{
+  const db=new DatabaseSync(file);
+  try{
+   db.exec("CREATE TABLE scoped_demo_retired_keys_v1 (key_fingerprint TEXT PRIMARY KEY); INSERT INTO scoped_demo_retired_keys_v1 VALUES ('fixture-retired');");
+  }finally{db.close();}
+  assert.throws(()=>new ScopedDemoCredentialVault(file,master,()=>null),/SCOPED_VAULT_MIGRATION_REQUIRED/);
+  const check=new DatabaseSync(file);
+  try{
+   assert.equal(check.prepare("SELECT key_fingerprint FROM scoped_demo_retired_keys_v1").get().key_fingerprint,'fixture-retired');
+   assert.equal(check.prepare("SELECT name FROM sqlite_master WHERE name='scoped_demo_vault_identity_v1'").get(),undefined);
+  }finally{check.close();}
+ }finally{master.fill(0);fs.rmSync(dir,{recursive:true,force:true});}
 });
