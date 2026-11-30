@@ -14,6 +14,7 @@ import {
   type TopGainerCoin,
 } from '../lib/marketData';
 import {
+  auth,
   subscribeAuth,
   subscribeWatchlist,
   subscribePriceAlerts,
@@ -1841,10 +1842,16 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const refreshDigestStatus = useCallback(async () => {
+    const identity = executionIdentityRef.current;
+    const currentUser = auth.currentUser;
+    const current = () => executionIdentityRef.current === identity && auth.currentUser === currentUser;
+    if (!identity.uid || currentUser?.uid !== identity.uid) {setDigestStatus(null);return;}
     try {
-      const res = await fetch('/api/digest/status');
-      if (!res.ok) return;
+      const res = await apiFetch('/api/digest/status', {cache:'no-store'});
+      if (!current()) return;
+      if (!res.ok) {setDigestStatus(null);return;}
       const data = await res.json();
+      if (!current()) return;
       if (data?.ok) {
         setDigestStatus({
           intervalHours: Number(data.intervalHours ?? 3),
@@ -1857,9 +1864,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           totalDigestsDispatched: Number(data.totalDigestsDispatched ?? 0),
           individualEmailsPrevented: Number(data.individualEmailsPrevented ?? 0),
         });
-      }
+      } else setDigestStatus(null);
     } catch {
-      // keep prior snapshot cleanly
+      if(current()) setDigestStatus(null);
     }
   }, []);
 
@@ -4499,6 +4506,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         setArbitrageOpportunities([]);setArbitrageExecutions([]);
         setCopyAccounts([]);setMirroredCopyHistory([]);
         setAutoReports([]);
+        setDigestStatus(null);
         setPortfolioHoldings([]);setPortfolioReserveUsd(0);setPortfolioConfig({...DEFAULT_REBALANCE_CONFIG});setPortfolioLastRebalanceAt(null);setPortfolioRebalanceHistory([]);setPortfolioBusy(false);
         setForgeCapitalState(createInitialForgeCapitalHubState({initialEquityUsd:0,portfolioDrawdownLimitPct:12.5}));
       }
