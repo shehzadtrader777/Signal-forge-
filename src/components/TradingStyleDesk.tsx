@@ -3,6 +3,7 @@ import {Activity,Clock,Lock,RefreshCw} from 'lucide-react';
 import {apiFetch} from '../lib/apiClient';
 import {auth} from '../lib/firebase';
 import {CoinMark} from './SignalTimeMetadata';
+import {DeskApprovalHistory} from './DeskApprovalHistory';
 import {WATCH_INTERVAL_MS,nextWatchClose,type ScalpInterval,type ScalpPattern} from '../lib/scalpResearch';
 type Mode='SCALPING'|'INTRADAY'|'SWING';
 const MODES=[{id:'SCALPING',title:'Scalping',intervals:['1m','3m','5m']},{id:'INTRADAY',title:'Intraday',intervals:['15m','1h']},{id:'SWING',title:'Swing',intervals:['4h','1d']}] as const;
@@ -82,6 +83,7 @@ export function TradingStyleDesk(){
    </div>
    <div className="rounded-xl border border-slate-700 p-4 space-y-2"><h3 className="font-bold text-sm">Qualified signals</h3><p className="text-xs text-slate-400">No qualified signals are published by this research desk. Full strategy validation, authorization, spread and latency checks remain required. Existing coordinator remains separate.</p></div>
   </div>
+  <DeskApprovalHistory key={interval+symbols.join(',')} symbols={symbols} interval={interval}/>
   <p className="text-xs text-slate-400 flex items-center gap-2"><Lock size={14} aria-hidden="true"/> Research only. Thresholds are uncalibrated; spreads, fees and latency may invalidate a setup. LIVE stays locked.</p>
  </section>;
 }
