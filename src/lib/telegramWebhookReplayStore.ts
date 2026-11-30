@@ -3,7 +3,8 @@ import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
 /** Non-secret Telegram bot identifier; token rotation does not reset replay claims. */
-export function telegramReplayBotId(token: string): string | null {
+export function telegramReplayBotId(token: string | undefined): string | null {
+  if (!token) return null;
   return /^([1-9][0-9]{0,19}):[A-Za-z0-9_-]+$/.exec(token)?.[1] ?? null;
 }
 
