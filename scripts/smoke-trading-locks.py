@@ -69,6 +69,16 @@ check("/api/freqtrade/state", 401, authorized=False)
 check("/api/freqtrade/state", 200, response_header=("Cache-Control", "no-store"))
 for route in ["/api/freqtrade/mode", "/api/freqtrade/signal/execute", "/api/freqtrade/positions/1/close", "/api/freqtrade/tick", "/api/freqtrade/rpc/command", "/api/freqtrade/audit/dispatch"]:
     check(route, 401, {}, authorized=False)
+for route in ["/api/notifications/health", "/api/notifications/ledger", "/api/notifications/settings"]:
+    check(route, 401, authorized=False)
+    check(route, 200, response_header=("Cache-Control", "no-store"))
+check("/api/notifications/ledger?limit=invalid", 400, code="INVALID_NOTIFICATION_LEDGER_LIMIT")
+check("/api/notifications/ledger?limit=101", 400, code="INVALID_NOTIFICATION_LEDGER_LIMIT")
+for route in ["/api/notifications/settings", "/api/notifications/manual-digest", "/api/notifications/telegram/verify", "/api/notifications/policy", "/api/notifications/retry"]:
+    check(route, 401, {}, authorized=False)
+feed = check("/api/telegram/feed", 200, authorized=False)
+assert "notificationHealth" not in feed and "channelChatId" not in feed
+assert all("targetChatId" not in item and "errorDetail" not in item for item in feed["structuredSignals"])
 check("/api/telegram/streams/status", 401, authorized=False)
 check("/api/telegram/webhook/info", 401, authorized=False)
 check("/api/telegram/webhook/drill", 401, {}, authorized=False)
@@ -99,6 +109,10 @@ legacy = payload + "." + signature
 check("/api/pipeline/dashboard-snapshot", 403, code="OWNER_CONTROL_REQUIRED", authorized=False,
       extra_headers={"X-Signal-Session": legacy})
 for route in ["/api/pipeline/entry-zone/execute", "/api/pipeline/pre-pump/execute-support", "/api/pipeline/telegram-queue/retry"]:
+    check(route, 403, {}, "OWNER_CONTROL_REQUIRED", authorized=False, extra_headers={"X-Signal-Session": legacy})
+for route in ["/api/notifications/health", "/api/notifications/ledger", "/api/notifications/settings"]:
+    check(route, 403, code="OWNER_CONTROL_REQUIRED", authorized=False, extra_headers={"X-Signal-Session": legacy})
+for route in ["/api/notifications/settings", "/api/notifications/manual-digest", "/api/notifications/telegram/verify", "/api/notifications/policy", "/api/notifications/retry"]:
     check(route, 403, {}, "OWNER_CONTROL_REQUIRED", authorized=False, extra_headers={"X-Signal-Session": legacy})
 check("/api/fable/evolve", 403, {}, "OWNER_CONTROL_REQUIRED", authorized=False,
       extra_headers={"X-Signal-Session": legacy})
