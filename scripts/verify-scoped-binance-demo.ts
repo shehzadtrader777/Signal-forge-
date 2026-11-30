@@ -8,7 +8,13 @@ async function main(){
  const key=process.env.SF_SCOPED_TESTNET_KEY;
  const secret=process.env.SF_SCOPED_TESTNET_SECRET;
  delete process.env.SF_SCOPED_TESTNET_KEY;delete process.env.SF_SCOPED_TESTNET_SECRET;
- const result=await verifyScopedBinanceDemoCredentials(key,secret);
+ const expectedProviderUid=process.env.SF_SCOPED_EXPECTED_PROVIDER_UID;
+ delete process.env.SF_SCOPED_EXPECTED_PROVIDER_UID;
+ if(!expectedProviderUid||!(/^[1-9][0-9]{0,19}$/).test(expectedProviderUid)){
+  console.error('Refused: independently verified provider account identity required.');
+  process.exitCode=2;return;
+ }
+ const result=await verifyScopedBinanceDemoCredentials(key,secret,{expectedProviderUid});
  console.log(JSON.stringify(result));
  if(!result.ok)process.exitCode=1;
 }
