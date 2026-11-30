@@ -8660,15 +8660,13 @@ async function startServer() {
     res.json({
       channelName: 'Signal Forge',
       channelHandle: tgCfg.publicChannelHandle || '@SignalForge',
-      channelChatId: getPublicChannelChatId() || 'Unconfigured',
       botConfigured: Boolean(tgCfg.botToken),
       botHealthState: healthOverview.telegram.state,
       botAuthVerified:
         healthOverview.telegram.state === 'AUTHENTICATED' ||
         healthOverview.telegram.state === 'DELIVERY_ACCEPTED',
-      notificationHealth: healthOverview,
       posts: telegramChannelFeed,
-      structuredSignals: publicSignalStreamLog,
+      structuredSignals: publicSignalStreamLog.map(({id,stream,channelName,symbol,direction,entryPrice,exitPrice,stopLoss,confidence,riskRewardRatio,timeframe,timestamp}) => ({id,stream,channelName,symbol,direction,entryPrice,exitPrice,stopLoss,confidence,riskRewardRatio,timeframe,timestamp})),
     });
   });
 
@@ -8919,7 +8917,7 @@ async function startServer() {
   });
 
   // Step 3 + Permanent Secrets Repair: Owner-Only Notification Health, Persistent SQLite Delivery Ledger & Single-Transport Policy
-  app.get('/api/notifications/health', requireOperatorAuth, (_req, res) => {
+  app.get('/api/notifications/health', requireOperatorAuth, requireMasterControlOwner, (_req, res) => {
     res.setHeader('Cache-Control', 'no-store');
     return res.json({
       ok: true,
@@ -8927,9 +8925,13 @@ async function startServer() {
     });
   });
 
-  app.get('/api/notifications/ledger', requireOperatorAuth, (req, res) => {
+  app.get('/api/notifications/ledger', requireOperatorAuth, requireMasterControlOwner, (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
-    const limit = Math.max(1, Math.min(100, Number(req.query.limit || 40)));
+    const requestedLimit = req.query.limit === undefined ? 40 : Number(req.query.limit);
+    if (!Number.isSafeInteger(requestedLimit) || requestedLimit < 1 || requestedLimit > 100) {
+      return res.status(400).json({ok:false,code:'INVALID_NOTIFICATION_LEDGER_LIMIT'});
+    }
+    const limit = requestedLimit;
     return res.json({
       ok: true,
       counters: notificationLedger.getCounters(),
@@ -8941,6 +8943,7 @@ async function startServer() {
   app.get(
     '/api/admin/config-health',
     requireOperatorAuth,
+    requireMasterControlOwner,
     requireRbacPermission('DEBUG_ENDPOINTS_ACCESS'),
     (_req, res) => {
       res.setHeader('Content-Type', 'application/json; charset=utf-8');
@@ -8966,6 +8969,7 @@ async function startServer() {
   app.post(
     '/api/notifications/telegram/verify',
     requireOperatorAuth,
+    requireMasterControlOwner,
     standardWriteRateLimit,
     async (_req, res) => {
       const verification = await notificationDispatcher.verifyTelegramBotAuth(true);
@@ -8980,6 +8984,7 @@ async function startServer() {
   app.post(
     '/api/notifications/policy',
     requireOperatorAuth,
+    requireMasterControlOwner,
     standardWriteRateLimit,
     (req, res) => {
       const body = req.body || {};
@@ -9003,6 +9008,7 @@ async function startServer() {
   app.post(
     '/api/notifications/retry',
     requireOperatorAuth,
+    requireMasterControlOwner,
     standardWriteRateLimit,
     async (_req, res) => {
       const outcome = await notificationDispatcher.flushDueRetries(Date.now(), 10);
@@ -11518,7 +11524,8 @@ async function startServer() {
   }
 
   // --- PHASE A: COMMAND HUB NOTIFICATION SETTINGS & FLOOD TELEMETRY ---
-  app.get('/api/notifications/settings', requireOperatorAuth, (_req, res) => {
+  app.get('/api/notifications/settings', requireOperatorAuth, requireMasterControlOwner, (_req, res) => {
+    res.setHeader('Cache-Control','no-store');
     return res.json({
       ok: true,
       workerId: SERVER_WORKER_ID,
@@ -11527,7 +11534,7 @@ async function startServer() {
     });
   });
 
-  app.post('/api/notifications/settings', requireOperatorAuth, standardWriteRateLimit, (req, res) => {
+  app.post('/api/notifications/settings', requireOperatorAuth, requireMasterControlOwner, standardWriteRateLimit, (req, res) => {
     const body = req.body || {};
     const updated = telegramGovernor.updateSettings({
       criticalAlertsEnabled:
@@ -11549,7 +11556,7 @@ async function startServer() {
     });
   });
 
-  app.post('/api/notifications/manual-digest', requireOperatorAuth, standardWriteRateLimit, async (_req, res) => {
+  app.post('/api/notifications/manual-digest', requireOperatorAuth, requireMasterControlOwner, standardWriteRateLimit, async (_req, res) => {
     const entry = await dispatchDeveloperSystemAudit('DAILY_DIGEST', undefined, {
       overrideCategory: 'MANUAL_COMMAND',
       eventKey: `manual_digest_${Date.now()}`,
