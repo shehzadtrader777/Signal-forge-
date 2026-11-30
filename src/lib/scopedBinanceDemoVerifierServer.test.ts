@@ -25,3 +25,15 @@ test('malformed and withdrawal-enabled accounts fail closed; transport errors ar
  assert.equal(failure.code,'NETWORK_UNAVAILABLE');assert.equal(JSON.stringify(failure).includes(secret),false);
  assert.equal(failure.executionAllowed,false);
 });
+
+test('scoped identity comparison denies missing, unsafe or mismatched provider UID without exposing it',async()=>{
+ const probe=(uid:unknown,expectedProviderUid='123456')=>verifyScopedBinanceDemoCredentials(key,secret,{expectedProviderUid,fetcher:async()=>new Response(JSON.stringify({...account,uid}))});
+ assert.equal((await probe(123456)).ok,true);
+ assert.equal((await probe('123456')).ok,true);
+ assert.equal((await probe(123457)).code,'ACCOUNT_IDENTITY_MISMATCH');
+ assert.equal((await probe(undefined)).code,'ACCOUNT_IDENTITY_UNVERIFIED');
+ assert.equal((await probe(9007199254740992,'9007199254740992')).code,'ACCOUNT_IDENTITY_UNVERIFIED');
+ assert.equal((await probe('9007199254740993','9007199254740993')).ok,true);
+ assert.equal((await probe('123456','0123456')).code,'ACCOUNT_IDENTITY_UNVERIFIED');
+ assert.equal(JSON.stringify(await probe(123457)).includes('123457'),false);
+});
