@@ -18,6 +18,7 @@ import {
 } from '../lib/tradeLifecycleLedger';
 import { useCommandControlStore } from '../store/useCommandControlStore';
 import { useTradingArchitectureStore } from '../store/useTradingArchitectureStore';
+import { MarketExpansionRoadmap } from '../components/MarketExpansionRoadmap';
 import { PublicLiveMarketOverview } from '../components/PublicLiveMarketOverview';
 import { PublicTradeIdVerification } from '../components/PublicTradeIdVerification';
 import { AiWelcomeAssistant } from '../components/AiWelcomeAssistant';
@@ -148,7 +149,7 @@ export function PublicHome() {
             Signal Forge · Auditable Trading Intelligence &amp; Execution Platform
           </div>
           <h1 className="font-display text-[clamp(2.1rem,4vw,3.5rem)] font-bold leading-[1.08] tracking-tight text-white [text-wrap:balance]">
-            Structured market signals, transparent Trade ID verification, and disciplined risk controls.
+            Crypto-first market signals, transparent Trade ID verification, and disciplined risk controls.
           </h1>
           <p className="max-w-2xl text-sm sm:text-base leading-relaxed text-slate-300">
             Signal Forge connects real-time market feeds, Smart Money chart structure, multi-agent risk vetting, and Paper/Demo exchange routing inside one auditable ledger. Published signals are always separated from executed trades, and Live Trading remains disabled in this release.
@@ -215,7 +216,7 @@ export function PublicHome() {
               </div>
               <div>
                 <dt className="font-sans text-[11px] text-slate-400">Live Gate</dt>
-                <dd className="mt-0.5 text-base font-bold text-amber-300">OTP + Auth</dd>
+                <dd className="mt-0.5 text-base font-bold text-amber-300">LOCKED</dd>
               </div>
             </dl>
 
@@ -239,6 +240,8 @@ export function PublicHome() {
           </aside>
         </div>
       </section>
+
+      <MarketExpansionRoadmap />
 
       {/* 2. Lightweight Live Market Overview (Verified Market Data Only — Zero Trade Overlays) */}
       <PublicLiveMarketOverview />
@@ -449,7 +452,7 @@ export function PublicHome() {
             <span>Important Risk Disclosure &amp; Execution Safeguards</span>
           </div>
           <p className="text-xs leading-relaxed text-slate-300">
-            Cryptocurrency spot and derivatives trading carries substantial risk of capital loss. Signal Forge provides automated analytical tooling, Paper/Demo simulation environments, and risk-gated execution workflows for informational and operational support — never guaranteed profit or financial advice. Real-money live trading is disabled by default and requires explicit authenticated verification, Email OTP confirmation, configured exchange credentials, and risk limits.
+            Cryptocurrency spot and derivatives trading carries substantial risk of capital loss. Signal Forge provides automated analytical tooling, Paper/Demo simulation environments, and risk-gated execution workflows for informational and operational support — never guaranteed profit or financial advice. Real-money live trading is locked. Authentication, OTP and credentials alone cannot unlock it.
           </p>
         </div>
         <div className="lg:col-span-4 flex flex-wrap lg:justify-end gap-3">
