@@ -1,3 +1,4 @@
+import {evaluateOfflineNewsEnvelope} from './forexNewsStudyEnvelope';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {runNewsHistoricalStudy,type NewsHistoricalEvent,type NewsStudyConfig} from './forexNewsHistoricalStudy';
@@ -27,4 +28,14 @@ test('event study denies lookahead, duplicate events, mixed source and sample sh
  const patches:Partial<NewsHistoricalEvent>[]=[{eventId:rows[1].eventId},{releasedAtMs:rows[1].releasedAtMs},{featureReceivedAtMs:rows[0].releasedAtMs},{featureModelFitThroughMs:rows[0].featureAsOfMs},{before:{...rows[0].before,receivedAtMs:rows[0].releasedAtMs}},{quoteSource:'TWELVE_DATA'},{provenance:'UNVERIFIED_HISTORICAL'},{after:{...rows[0].after,receivedAtMs:cfg.trainUntilMs}}];
  for(const patch of patches)assert.equal(runNewsHistoricalStudy([{...rows[0],...patch},...rows.slice(1)],cfg).ok,false);
  assert.equal(runNewsHistoricalStudy(rows.slice(0,23),cfg).ok,false);
+});
+
+test('offline news envelope accepts only the documented shape and returns aggregate data',()=>{
+ const envelope={schemaVersion:1,config:cfg,events:rows};
+ const r=evaluateOfflineNewsEnvelope(envelope);assert.equal(r.ok,true);
+ if(r.ok){assert.equal(r.provenance,'SYNTHETIC_FIXTURE');assert.equal(r.publicationAllowed,false);}
+ assert.doesNotMatch(JSON.stringify(r),/fixture-0|feature-0/);
+ for(const invalid of [null,[],{...envelope,schemaVersion:2},{...envelope,extra:'not permitted'},{...envelope,config:{...cfg,minTrain:'12'}},{...envelope,events:[null]},{...envelope,events:[{...rows[0],extra:'unexpected'}]},{...envelope,events:[{...rows[0],before:{...rows[0].before,bid:'1.1'}}]}]){
+  const denied=evaluateOfflineNewsEnvelope(invalid);assert.equal(denied.ok,false);assert.equal(denied.publicationAllowed,false);
+ }
 });
