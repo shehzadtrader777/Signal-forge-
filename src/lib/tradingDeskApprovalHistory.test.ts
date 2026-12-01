@@ -8,7 +8,7 @@ test('desk projects only matching public approvals as history without entry or o
  const r=projectDeskApprovalHistory(feed,['BTCUSDT'],'15m',now);
  assert.equal(r.status,'APPROVAL_HISTORY_ONLY');assert.equal(r.records.length,1);
  assert.equal(r.activeSignalAllowed,false);assert.equal(r.executionAllowed,false);
- assert.deepEqual(r.records[0],{signalId:'approved-1',symbol:'BTCUSDT',interval:'15m',side:'BUY',strategyName:'Range research',approvedAtIso:record.approvedAtIso});
+ assert.deepEqual(r.records[0],{signalId:'approved-1',symbol:'BTCUSDT',interval:'15m',side:'BUY',strategyName:'Range research',createdAtIso:record.createdAtIso,approvedAtIso:record.approvedAtIso});
  assert.equal(projectDeskApprovalHistory(feed,['ETHUSDT'],'15m',now).records.length,0);
  assert.equal(projectDeskApprovalHistory(feed,['BTCUSDT'],'1m',now).records.length,0);
 });
