@@ -24,3 +24,9 @@ test('holdout rejects missing data, hindsight and incomplete windows',()=>{
   assert.equal(evaluateTradingDeskHoldout([{...sample,...patch}],plan).ok,false);
  }
 });
+
+test('holdout rejects changes to overlapping closed observations',()=>{
+ const changed=window('BINANCE',t+w).map((r,i)=>i===5?r.map((v,j)=>j===7?Number(v)+1:v):r);
+ const result=evaluateTradingDeskHoldout([{...sample,binanceOutcomeWindow:changed}],plan);
+ assert.equal(result.ok,false);if(!result.ok)assert.equal(result.reason,'INCONSISTENT_CLOSED_CANDLE_HISTORY');
+});
