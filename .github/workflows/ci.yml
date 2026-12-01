@@ -66,11 +66,18 @@ jobs:
   cross_arch_fill_determinism:
     name: Cross-Architecture FillModel Determinism (${{ matrix.os }})
     needs: [five_phase_hardening]
-    runs-on: ${{ matrix.os }}
+    runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: true
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        # Preserve existing check names while pinning the actual macOS ARM64 runner.
+        include:
+          - os: ubuntu-latest
+            runner: ubuntu-latest
+            arch: x64
+          - os: macos-latest
+            runner: macos-15
+            arch: arm64
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -84,5 +91,9 @@ jobs:
         uses: oven-sh/setup-bun@v2
       - name: Install locked dependencies
         run: bun install --frozen-lockfile
+      - name: Verify native runner architecture
+        env:
+          EXPECTED_ARCH: ${{ matrix.arch }}
+        run: node -e 'if (process.arch !== process.env.EXPECTED_ARCH) throw new Error(`Expected ${process.env.EXPECTED_ARCH}, got ${process.arch}`); console.log(`Native architecture: ${process.arch}`)'
       - name: Verify cross-host FillModel & vector digest
         run: node --import tsx --test src/lib/fillModel.test.ts
