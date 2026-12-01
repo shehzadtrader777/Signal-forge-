@@ -1,0 +1,24 @@
+name: Regime Shadow Research
+on:
+  push:
+    branches: [research/regime-adaptive-shadow-2026-11-29]
+  pull_request:
+    branches: [main, reconciliation/studio-2026-11-27]
+    paths:
+      - 'src/lib/regimeAdaptiveResearch*'
+      - '.github/workflows/regime-shadow-research.yml'
+permissions:
+  contents: read
+jobs:
+  offline-research:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+      - run: node --import tsx --test src/lib/regimeAdaptiveResearch.test.ts
+      - run: npm run lint
