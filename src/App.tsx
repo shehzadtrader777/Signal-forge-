@@ -9,6 +9,8 @@ import {
 } from 'react-router-dom';
 import { MotionConfig } from 'motion/react';
 import { AppProvider, useApp } from './context/AppContext';
+import { ForgeAppearanceProvider,useForgeAppearance } from './context/ForgeAppearance';
+import './styles/forgeGlobal.css';
 import { Navbar } from './components/Navbar';
 import { SideMenuDrawer } from './components/SideMenuDrawer';
 import { GlobalAppLiveBar } from './components/GlobalAppLiveBar';
@@ -122,6 +124,7 @@ function RouteScrollManager() {
 }
 
 function AppShell() {
+  const {theme}=useForgeAppearance();
   const [sideMenuOpen, setSideMenuOpen] = useState(false);
   const handleOpenSideMenu = useCallback(() => setSideMenuOpen(true), []);
   const handleCloseSideMenu = useCallback(() => setSideMenuOpen(false), []);
@@ -152,6 +155,8 @@ function AppShell() {
 
   return (
     <div
+      data-forge-theme={theme}
+      data-testid="forge-app-shell"
       data-design-variant={designVariant}
       data-widget-density={density}
       className={`min-h-screen flex flex-col text-slate-100 ${
@@ -229,7 +234,7 @@ export default function App() {
       <BrowserRouter>
         <RouteScrollManager />
         <AppProvider>
-          <AppShell />
+          <ForgeAppearanceProvider><AppShell /></ForgeAppearanceProvider>
         </AppProvider>
       </BrowserRouter>
     </MotionConfig>

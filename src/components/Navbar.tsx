@@ -2,6 +2,7 @@ import { ForgeBrandMark } from './ForgeBrandMark';
 import { useMemo } from 'react';
 import { Link, NavLink, useNavigate } from 'react-router-dom';
 import { Menu } from 'lucide-react';
+import { ForgeAppearanceSwitch } from '../context/ForgeAppearance';
 import { useApp } from '../context/AppContext';
 import { signOutUser } from '../lib/firebase';
 import { useRbacIdentity } from '../hooks/useRbacIdentity';
@@ -58,7 +59,7 @@ export function Navbar({ onOpenSideMenu }: NavbarProps) {
       data-testid="app-navbar"
       className="sticky top-0 z-40 border-b border-slate-800/80 bg-[#0a0e1a]/95 backdrop-blur-md"
     >
-      <div className="mx-auto flex max-w-[1440px] items-center justify-between gap-4 lg:gap-8 px-4 py-3 sm:px-6 lg:px-8">
+      <div className="mx-auto flex max-w-[1440px] items-center justify-between gap-2 lg:gap-4 px-3 py-3 sm:px-6 lg:px-8">
         {/* Zone 1: Menu Trigger + Brand Mark */}
         <div className="flex items-center gap-2.5 shrink-0">
           <button
@@ -77,7 +78,7 @@ export function Navbar({ onOpenSideMenu }: NavbarProps) {
             className="flex items-center gap-2.5 whitespace-nowrap shrink-0 text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3b82f6] rounded-md"
           >
             <ForgeBrandMark className="h-8 w-8" />
-            <span className="font-display text-lg font-bold tracking-tight text-white">
+            <span className="font-display text-sm sm:text-lg font-bold tracking-tight text-white">
               Signal Forge
             </span>
           </Link>
@@ -108,13 +109,14 @@ export function Navbar({ onOpenSideMenu }: NavbarProps) {
 
         {/* Zone 3: Notification Center & Primary Auth Action */}
         <div className="flex items-center gap-2.5 shrink-0">
-          {user && <NotificationCenter />}
+          <ForgeAppearanceSwitch />
+          {user && <NotificationCenter /> }
 
           <button
             type="button"
             onClick={handleAuthAction}
             data-testid="nav-auth-btn"
-            className="inline-flex items-center justify-center rounded-lg bg-[#3b82f6] px-4 py-2 text-xs font-semibold text-white hover:bg-blue-500 transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+            className="inline-flex items-center justify-center rounded-lg forge-primary-action px-3 sm:px-4 py-2 text-xs font-semibold text-white hover:bg-blue-500 transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
           >
             {user ? `Sign Out (${user.displayName?.split(' ')[0] || 'Trader'})` : 'Sign In'}
           </button>

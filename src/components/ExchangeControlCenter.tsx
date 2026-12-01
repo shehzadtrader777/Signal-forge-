@@ -30,7 +30,7 @@ interface ControlCenterResponse {
   otpProvider: OtpProviderReadiness;
 }
 
-export function ExchangeControlCenter() {
+export function ExchangeControlCenter({showDiagnostics=false}:{showDiagnostics?:boolean}) {
   const { executionState, switchExecutionMode, refreshExecutionState, user } = useApp();
   const [exchanges, setExchanges] = useState<ExchangeControlProfile[]>([
     ...DEFAULT_EXCHANGE_CONTROLS.map(ex => ({ ...ex, connectionStatus: 'DEGRADED' as const, paperDemoActive: false, liveTradingEnabled: false, liveCredentialsConfigured: false })),
@@ -44,6 +44,7 @@ export function ExchangeControlCenter() {
   const [liveModalOpen, setLiveModalOpen] = useState(false);
   const [probeProvider, setProbeProvider] = useState<'BYBIT_WS' | 'OKX_WS'>('BYBIT_WS');
   const [probeSymbol, setProbeSymbol] = useState('BTCUSDT');
+  const [diagnosticsOpen,setDiagnosticsOpen]=useState(false);
   const [probeBusy, setProbeBusy] = useState(false);
   const [probeResult, setProbeResult] = useState<{tone:'ok'|'warn';text:string}|null>(null);
   const probeGeneration = useRef(0);
@@ -51,6 +52,7 @@ export function ExchangeControlCenter() {
     probeGeneration.current += 1;
     setProbeBusy(false);
     setProbeResult(null);
+    setDiagnosticsOpen(false);
     return () => { probeGeneration.current += 1; };
   }, [user?.uid]);
   const runPublicProbe = async () => {
@@ -293,6 +295,7 @@ export function ExchangeControlCenter() {
         </div>
       )}
 
+      {showDiagnostics&&<section data-testid="provider-diagnostics" className="mx-5 mt-5 rounded-xl border border-slate-800 p-4 space-y-3"><button type="button" aria-expanded={diagnosticsOpen} onClick={()=>{probeGeneration.current+=1;setProbeBusy(false);setProbeResult(null);setDiagnosticsOpen(v=>!v);}} className="w-full text-left font-semibold text-sm">Data provider diagnostics · {diagnosticsOpen?'Hide':'Show'}</button><p className="text-xs text-slate-400">Read-only research checks. No account or execution authorization.</p>{diagnosticsOpen&&<>
       <section aria-label="Public market connectivity diagnostics" className="mx-5 mt-5 rounded-xl border border-slate-800 bg-[#0d1323] p-4 space-y-3">
         <h3 className="text-sm font-semibold text-white">Public spot feed diagnostics</h3>
         <p className="text-xs text-slate-400">Owner-only, one-shot research probe. Does not verify private credentials or enable continuous streaming or orders.</p>
@@ -307,12 +310,13 @@ export function ExchangeControlCenter() {
               {['BTCUSDT','ETHUSDT','SOLUSDT'].map(symbol=><option key={symbol}>{symbol}</option>)}
             </select>
           </label>
-          <button type="button" data-testid="public-spot-probe-btn" disabled={!user || probeBusy} onClick={()=>void runPublicProbe()} className="rounded-md border border-slate-600 px-3 py-2 text-xs font-semibold text-white disabled:opacity-50">{probeBusy?'Testing…':'Test public feed'}</button>
+          <button type="button" data-testid="public-spot-probe-btn" disabled={!user?.emailVerified || probeBusy} onClick={()=>void runPublicProbe()} className="rounded-md border border-slate-600 px-3 py-2 text-xs font-semibold text-white disabled:opacity-50">{probeBusy?'Testing…':'Test public feed'}</button>
         </div>
         {probeResult && <p role="status" className={probeResult.tone==='ok'?'text-xs text-emerald-300':'text-xs text-amber-300'}>{probeResult.text}</p>}
       </section>
 
       <PublicSpotStreamPanel key={user?.uid ?? 'guest'} signedIn={Boolean(user?.uid && user.emailVerified)} />
+      </>}</section>}
       <ScopedAccountPreflightPanel key={user?.uid ?? 'guest'} signedIn={Boolean(user?.uid && user.emailVerified)} />
 
       {/* Per-Exchange Control Matrix */}

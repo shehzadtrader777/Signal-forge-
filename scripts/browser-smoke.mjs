@@ -140,6 +140,36 @@ try {
       await page.getByTestId('forge-brand-mark').waitFor({state:'visible'});
       await page.getByRole('heading',{name:'A workspace that grows with you.'}).waitFor({timeout:30000});
     });
+    await check('shared Forge appearance survives public, auth and settings navigation',async()=>{
+      await page.goto(base+'/welcome',{waitUntil:'domcontentloaded'});
+      await page.getByRole('button',{name:'Light Forge',exact:true}).click();
+      await page.goto(base+'/login',{waitUntil:'domcontentloaded'});
+      const shell=page.getByTestId('forge-app-shell');
+      await shell.waitFor({state:'visible',timeout:30000});
+      await page.getByRole('heading',{name:'Sign In to Signal Forge'}).waitFor();
+      assert.equal(await shell.getAttribute('data-forge-theme'),'light');
+      assert.equal(await shell.evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(246, 244, 240)');
+      const authCard=page.locator('.forge-auth-card');
+      assert.equal(await authCard.evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(252, 250, 246)');
+      assert.equal(await authCard.locator('h1').evaluate(el=>getComputedStyle(el).color),'rgb(38, 40, 42)');
+      await page.getByTestId('global-forge-theme-switch').click();
+      assert.equal(await shell.getAttribute('data-forge-theme'),'dark');
+      await page.goto(base+'/pricing',{waitUntil:'domcontentloaded'});
+      await page.getByRole('heading',{name:'A workspace that grows with you.'}).waitFor();
+      assert.equal(await page.locator('.neo-page').getAttribute('data-neo-theme'),'dark');
+      await page.goto(base+'/settings?section=exchanges',{waitUntil:'domcontentloaded'});
+      const diagnostics=page.getByTestId('provider-diagnostics');
+      await diagnostics.waitFor({state:'visible',timeout:30000});
+      assert.equal(await shell.getAttribute('data-forge-theme'),'dark');
+      assert.equal(await diagnostics.count(),1);
+      assert.equal(await page.getByTestId('research-stream-watch-btn').count(),0);
+      await diagnostics.getByRole('button',{name:'Data provider diagnostics · Show'}).click();
+      assert.equal(await page.getByTestId('research-stream-watch-btn').count(),1);
+      assert.ok(await page.getByTestId('research-stream-watch-btn').isDisabled());
+      assert.ok(await page.getByTestId('public-spot-probe-btn').isDisabled());
+      await diagnostics.getByRole('button',{name:'Data provider diagnostics · Hide'}).click();
+      assert.equal(await page.getByTestId('research-stream-watch-btn').count(),0);
+    });
     await check('unknown route recovery',async()=>{
       await page.goto(base+'/offline-browser-test-unknown',{waitUntil:'domcontentloaded'});
       await page.waitForURL(base+'/',{timeout:30000});

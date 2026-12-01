@@ -3,7 +3,7 @@ import { MarketExpansionRoadmap } from '../components/MarketExpansionRoadmap';
 import { SentinelHero } from '../components/SentinelHero';
 import { ForgeBrandMark } from '../components/ForgeBrandMark';
 import { FooterSocialPreview } from '../components/FooterSocialAndContact';
-import { useState } from 'react';
+import { useForgeAppearance } from '../context/ForgeAppearance';
 import { Link } from 'react-router-dom';
 import { Activity, ArrowUpRight, BarChart3, Blocks, ChartCandlestick, LockKeyhole, MoveRight, Palette, ShieldCheck, SlidersHorizontal, Sparkles, Wallet } from 'lucide-react';
 import '../styles/neoPremium.css';
@@ -11,14 +11,7 @@ import { GuideOnlyAssistant } from '../components/GuideOnlyAssistant';
 
 /** Public product preview. All cards illustrate capabilities, never fabricated P&L. */
 export function PremiumLanding() {
-  const [theme, setTheme] = useState<'dark' | 'light'>(() => {
-    try { return localStorage.getItem('signal-forge-public-theme') === 'light' ? 'light' : 'dark'; }
-    catch { return 'dark'; }
-  });
-  const changeTheme = (next: 'dark' | 'light') => {
-    setTheme(next);
-    try { localStorage.setItem('signal-forge-public-theme', next); } catch { /* storage unavailable */ }
-  };
+  const {theme,changeTheme}=useForgeAppearance();
   return (
     <div className="neo-page" data-neo-theme={theme}>
       <div className="neo-container">
