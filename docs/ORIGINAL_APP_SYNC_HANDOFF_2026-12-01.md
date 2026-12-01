@@ -17,3 +17,6 @@ No changes to Firebase config, user records, server auth, credentials, trading l
 
 ## Rollback
 If visual regressions, authorization failures or source mismatches occur, stop synchronization and retain the previous original project source. Restore only from verified backup with explicit owner approval. Never bypass security or disable branch protection.
+
+## Consolidated offline research
+PR #5 offline research and its test workflow are included in the same final PR; PR #7 changes already exist in the merged base. Require the research workflow alongside the existing application, container, Firebase and security checks on the exact final revision. Synthetic fixtures are explicitly labeled and cannot qualify for the historical research criterion. Historical provenance is never attested by the module. No runtime connection, strategy promotion or execution authorization is added. Original application source parity and authenticated acceptance remain required.

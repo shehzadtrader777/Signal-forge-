@@ -9,15 +9,17 @@ export interface MatchedResearchWindow {
   readonly regime: ResearchRegime;
   readonly outcomes: Readonly<Record<string,number>>; // net return percentage after friction
 }
-export interface RegimeResearchInput {
+interface RegimeResearchBase {
   readonly candidateIds: readonly string[];
   readonly baselineId: string;
   readonly trainEndMs: number;
-  readonly source: 'HISTORICAL_REPLAY';
-  readonly synthetic: false;
   readonly frictionIncluded: true;
   readonly windows: readonly MatchedResearchWindow[];
 }
+export type RegimeResearchInput = RegimeResearchBase & (
+  | { readonly source: 'HISTORICAL_REPLAY'; readonly synthetic: false }
+  | { readonly source: 'SYNTHETIC_FIXTURE'; readonly synthetic: true }
+);
 const REGIMES = ['TRENDING','NORMAL','HIGH_VOL'] as const;
 const MIN_REGIME_TRAIN = 20;
 const MIN_HOLDOUT = 20;
@@ -43,9 +45,11 @@ function aggregate(values: readonly number[]) {
 }
 export function evaluateRegimeAdaptiveResearch(input: RegimeResearchInput) {
   const ids=[...input.candidateIds];
-  if(input.source!=='HISTORICAL_REPLAY'||input.synthetic!==false||input.frictionIncluded!==true)throw new Error('Real matched historical replay with friction required');
+  const historical=input.source==='HISTORICAL_REPLAY'&&input.synthetic===false;
+  const fixture=input.source==='SYNTHETIC_FIXTURE'&&input.synthetic===true;
+  if((!historical&&!fixture)||input.frictionIncluded!==true)throw new Error('Consistent research source and friction required');
   if(ids.length<2||ids.length>16||new Set(ids).size!==ids.length||ids.some(id=>!(/^[a-zA-Z0-9_-]{1,64}$/).test(id))||!ids.includes(input.baselineId))throw new Error('Invalid candidate registry');
-  if(!Number.isSafeInteger(input.trainEndMs)||input.windows.length>MAX_WINDOWS)throw new Error('Invalid research bounds');
+  if(!Number.isSafeInteger(input.trainEndMs)||input.trainEndMs<0||input.windows.length>MAX_WINDOWS)throw new Error('Invalid research bounds');
   let lastEnd=-1;
   const training:MatchedResearchWindow[]=[];
   const holdout:MatchedResearchWindow[]=[];
@@ -77,6 +81,6 @@ export function evaluateRegimeAdaptiveResearch(input: RegimeResearchInput) {
     if(id===null)return 0;
     selectedWindows++;return w.outcomes[id];
   }));
-  const researchCriterionMet=holdout.length>=MIN_HOLDOUT&&selectedWindows>=MIN_HOLDOUT&&adaptive.netReturnPct>0&&adaptive.netReturnPct>baseline.netReturnPct&&adaptive.maxDrawdownPct<=baseline.maxDrawdownPct;
-  return Object.freeze({mode:'SHADOW_RESEARCH_ONLY' as const,policy,trainingWindows:training.length,selectedWindows,baseline,adaptive,researchCriterionMet,executionAuthorized:false as const,liveTradingApproved:false as const});
+  const screenPassed=holdout.length>=MIN_HOLDOUT&&selectedWindows>=MIN_HOLDOUT&&adaptive.netReturnPct>0&&adaptive.netReturnPct>baseline.netReturnPct&&adaptive.maxDrawdownPct<=baseline.maxDrawdownPct;
+  return Object.freeze({mode:'SHADOW_RESEARCH_ONLY' as const,policy,trainingWindows:training.length,selectedWindows,baseline,adaptive,screenPassed,researchCriterionMet:historical&&screenPassed,source:input.source,provenanceVerified:false as const,executionAuthorized:false as const,liveTradingApproved:false as const});
 }
