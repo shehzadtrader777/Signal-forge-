@@ -50,6 +50,44 @@ const MENU_ROUTES = [
   { to: '/about', label: 'System Architecture', icon: Info, end: false, requiresConsoleRbac: false },
 ];
 
+const MENU_GROUPS = [
+  {
+    "label": "Trading workspace",
+    "routes": [
+      "/dashboard",
+      "/signals",
+      "/trading-desk",
+      "/portfolio",
+      "/signal-history"
+    ]
+  },
+  {
+    "label": "Research & reports",
+    "routes": [
+      "/watchlist",
+      "/alerts",
+      "/backtesting",
+      "/auto-reports"
+    ]
+  },
+  {
+    "label": "Settings & administration",
+    "routes": [
+      "/settings",
+      "/trust-console"
+    ]
+  },
+  {
+    "label": "Public website",
+    "routes": [
+      "/home",
+      "/welcome",
+      "/pricing",
+      "/about"
+    ]
+  }
+] as const;
+
 const SIDE_MENU_BACKDROP_INITIAL = { opacity: 0 } as const;
 const SIDE_MENU_BACKDROP_ANIMATE = { opacity: 1 } as const;
 const SIDE_MENU_BACKDROP_EXIT = { opacity: 0 } as const;
@@ -75,7 +113,7 @@ export function SideMenuDrawer({ open, onClose }: SideMenuDrawerProps) {
   const setExecutionControlMode = useTradingArchitectureStore((s) => s.setExecutionMode);
   const [liveModalOpen, setLiveModalOpen] = useState(false);
   const [liveFeedback, setLiveFeedback] = useState<string | null>(null);
-  const [controlPanelExpanded, setControlPanelExpanded] = useState(true);
+  const [controlPanelExpanded, setControlPanelExpanded] = useState(false);
 
   const hubSnapshot = useMemo(() => evaluateCommandControlSnapshot(hub), [hub]);
 
@@ -194,10 +232,9 @@ export function SideMenuDrawer({ open, onClose }: SideMenuDrawerProps) {
                 </kbd>
               </button>
 
-              <div className="px-2 pb-1.5 text-[10px] font-mono uppercase tracking-wider text-slate-500">
-                Workspaces &amp; Reporting
-              </div>
-              {visibleMenuRoutes.map((item) => {
+              {MENU_GROUPS.map(group=><section key={group.label} aria-label={group.label} className="space-y-1 pt-2">
+              <h2 className="px-2 pb-1.5 text-[10px] font-mono uppercase tracking-wider text-slate-500">{group.label}</h2>
+              {visibleMenuRoutes.filter(item=>(group.routes as readonly string[]).includes(item.to)).sort((a,b)=>(group.routes as readonly string[]).indexOf(a.to)-(group.routes as readonly string[]).indexOf(b.to)).map((item) => {
                 const Icon = item.icon;
                 return (
                   <NavLink
@@ -217,7 +254,7 @@ export function SideMenuDrawer({ open, onClose }: SideMenuDrawerProps) {
                     <span>{item.label}</span>
                   </NavLink>
                 );
-              })}
+              })}</section>)}
 
               {/* Comprehensive Main Menu Feature Control Panel */}
               <div
@@ -231,7 +268,7 @@ export function SideMenuDrawer({ open, onClose }: SideMenuDrawerProps) {
                   className="flex w-full items-center justify-between px-2 text-left cursor-pointer"
                 >
                   <span className="text-[10px] font-mono uppercase tracking-wider text-cyan-400 font-semibold">
-                    Feature Control Panel
+                    Advanced Feature Controls
                   </span>
                   <span className="font-mono text-[10px] tabular-nums text-slate-400">
                     {hubSnapshot.effectiveActiveCount}/{hubSnapshot.totalModules} ON

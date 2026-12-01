@@ -725,32 +725,11 @@ export function Dashboard() {
           data-active-monitor={activeMonitorId}
           className="space-y-8"
         >
-            {/* Signal Forge 6-Phase Hybrid Production Core (Python Control Plane + Rust Execution Engine) */}
-            {panels.hybridArchitecture && <HybridArchitectureConsole />}
-
             {/* Master Containment & Strategy Protocol (Circuit Breakers, Funding De-Leverage, HMAC Offline Alerts, ATR & Correlated Hedging) */}
             <MasterContainmentProtocolPanel />
 
-            {/* Signal Forge × Freqtrade Unified CCXT Execution, SQLite Dry-Run, 50-Win Live Gate & Telegram RPC Terminal */}
-            {panels.freqtradeTerminal && <FreqtradeUnifiedTerminal />}
-
             {/* Master Performance & System On/Off Controls */}
             {panels.systemControls && <SystemControlsBar />}
-
-            {/* Fable 5.2 Multi-Agent 8-Layer Self-Improving Trading Orchestrator (Half-Kelly, Risk Parity, Black-Scholes, Phase 5) */}
-            {panels.fableOrchestrator && <FableOrchestratorPanel />}
-
-            {/* Agentic CLI Loop, Unified Model API Gateway & Confirmed Local Script Editor */}
-            {panels.agenticCliLoop && <AgenticCliOrchestratorPanel />}
-
-            {/* Multi-Agent Trading Architecture: 1:5–1:25+ R:R, Volume Tiers, Pre-Pump Lifecycle, Cryptographic Trade IDs & 30m Dev Audit */}
-            {panels.multiAgentArchitecture && <MultiAgentCommandOrchestratorPanel />}
-
-            {/* Visible Telemetry Mapping Backend Agent Transaction Loops */}
-            {panels.agentLoopTelemetry && <AgentLoopTelemetryPanel />}
-
-            {/* Multi-Agent State Synchronization & 120Hz Render Pipeline Audit */}
-            {panels.agentSyncAudit && <AgentSyncAndRenderAuditPanel />}
 
             {/* Entry-Zone Validated Signal Cards & Zero-Clutter Backend Execution Logs */}
             {(panels.activeEntryZoneSignals || panels.backendExecutionLogs || panels.prePumpSupportDesk) && <p className="text-xs text-slate-400">Shared owner-only pipeline · unverified execution state, not a personal ledger or verified settlement.</p>}
@@ -924,6 +903,31 @@ export function Dashboard() {
             onSendToCoordinator={handleSendPatternToCoordinator}
           />
         )}
+        <details data-testid="dashboard-advanced-diagnostics" className="rounded-xl border border-slate-800 p-4 space-y-4">
+          <summary className="cursor-pointer font-semibold text-sm">Advanced system diagnostics &amp; engineering tools</summary>
+          <p className="text-xs text-slate-400">Technical modules are grouped here. Core trading and safety controls remain above.</p>
+            {/* Signal Forge 6-Phase Hybrid Production Core (Python Control Plane + Rust Execution Engine) */}
+            {panels.hybridArchitecture && <HybridArchitectureConsole />}
+
+            {/* Signal Forge × Freqtrade Unified CCXT Execution, SQLite Dry-Run, 50-Win Live Gate & Telegram RPC Terminal */}
+            {panels.freqtradeTerminal && <FreqtradeUnifiedTerminal />}
+
+            {/* Fable 5.2 Multi-Agent 8-Layer Self-Improving Trading Orchestrator (Half-Kelly, Risk Parity, Black-Scholes, Phase 5) */}
+            {panels.fableOrchestrator && <FableOrchestratorPanel />}
+
+            {/* Agentic CLI Loop, Unified Model API Gateway & Confirmed Local Script Editor */}
+            {panels.agenticCliLoop && <AgenticCliOrchestratorPanel />}
+
+            {/* Multi-Agent Trading Architecture: 1:5–1:25+ R:R, Volume Tiers, Pre-Pump Lifecycle, Cryptographic Trade IDs & 30m Dev Audit */}
+            {panels.multiAgentArchitecture && <MultiAgentCommandOrchestratorPanel />}
+
+            {/* Visible Telemetry Mapping Backend Agent Transaction Loops */}
+            {panels.agentLoopTelemetry && <AgentLoopTelemetryPanel />}
+
+            {/* Multi-Agent State Synchronization & 120Hz Render Pipeline Audit */}
+            {panels.agentSyncAudit && <AgentSyncAndRenderAuditPanel />}
+
+        </details>
         </div>
       </div>
 

@@ -34,3 +34,21 @@ test('sidebar offers explicit sandbox/live controls and preserves security modal
   assert.doesNotMatch(source, /switchExecutionMode\('LIVE'\)/);
   assert.match(source, /does not close existing exchange positions/);
 });
+
+test('settings has one canonical credentials, maintenance and notification control location',()=>{
+ const source=read('src/pages/Settings.tsx');
+ for(const tag of ['OwnerConfigHealthPanel','AiProviderCredentialsPanel','MaintenanceManagementPanel','CommandHubNotificationSettings']) assert.equal(source.split('<'+tag+' />').length-1,1);
+ assert.match(source,/SETTINGS_TABS\.find\(tab=>tab\.section===section\)/);
+ assert.match(source,/Workspace.*Administration/);
+});
+test('dashboard groups engineering diagnostics without collapsing containment controls',()=>{
+ const source=read('src/pages/Dashboard.tsx');
+ const index=source.indexOf('data-testid="dashboard-advanced-diagnostics"');
+ assert.ok(index>source.indexOf('data-testid="active-signals-grid-section"'));
+ assert.ok(source.indexOf('<MasterContainmentProtocolPanel />')<index);
+ assert.ok(source.indexOf('<SystemControlsBar />')<index);
+ assert.ok(source.indexOf('<HybridArchitectureConsole />')>index);
+ const menu=read('src/components/SideMenuDrawer.tsx');
+ assert.match(menu,/setControlPanelExpanded\] = useState\(false\)/);
+ assert.match(menu,/Settings & administration/);
+});

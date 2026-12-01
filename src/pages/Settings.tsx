@@ -94,15 +94,17 @@ const SETTINGS_TABS: readonly {
   id: SettingsSectionTab;
   label: string;
   testId: string;
+  section: string;
+  group: 'Workspace' | 'Administration';
 }[] = [
-  { id: 'COMMAND_HUB', label: 'Command Hub', testId: 'settings-tab-command' },
-  { id: 'SECRETS_HEALTH', label: 'Secrets & Env', testId: 'settings-tab-secrets' },
-  { id: 'BUSINESS_CONTROLS', label: 'Business & Offers', testId: 'settings-tab-business' },
-  { id: 'MAINTENANCE', label: 'Safe Maintenance', testId: 'settings-tab-maintenance' },
-  { id: 'EXCHANGE_CONTROLS', label: 'Exchange Controls', testId: 'settings-tab-exchanges' },
-  { id: 'REPORTING', label: 'Reporting', testId: 'settings-tab-reporting' },
-  { id: 'SOCIAL_CHANNELS', label: 'Social Channels', testId: 'settings-tab-social' },
-  { id: 'PERSONALIZATION', label: 'Personalization', testId: 'settings-tab-personalization' },
+  { id: 'COMMAND_HUB', label: 'Command Hub', testId: 'settings-tab-command', section: 'command', group: 'Administration' },
+  { id: 'SECRETS_HEALTH', label: 'Secrets & Env', testId: 'settings-tab-secrets', section: 'secrets', group: 'Administration' },
+  { id: 'BUSINESS_CONTROLS', label: 'Business & Offers', testId: 'settings-tab-business', section: 'business', group: 'Administration' },
+  { id: 'MAINTENANCE', label: 'Safe Maintenance', testId: 'settings-tab-maintenance', section: 'maintenance', group: 'Administration' },
+  { id: 'EXCHANGE_CONTROLS', label: 'Exchange Controls', testId: 'settings-tab-exchanges', section: 'exchanges', group: 'Workspace' },
+  { id: 'REPORTING', label: 'Reporting', testId: 'settings-tab-reporting', section: 'reporting', group: 'Workspace' },
+  { id: 'SOCIAL_CHANNELS', label: 'Social Channels', testId: 'settings-tab-social', section: 'social', group: 'Administration' },
+  { id: 'PERSONALIZATION', label: 'Personalization', testId: 'settings-tab-personalization', section: 'personalization', group: 'Workspace' },
 ];
 
 export function Settings() {
@@ -118,8 +120,13 @@ function SettingsIdentityScope() {
   const indicatorSuite = useTradingArchitectureStore((s) => s.indicatorSuite);
   const updateIndicatorSuite = useTradingArchitectureStore((s) => s.updateIndicatorSuite);
 
-  const [searchParams]=useSearchParams();
-  const [activeTab, setActiveTab] = useState<SettingsSectionTab>(()=>searchParams.get('section')==='exchanges'?'EXCHANGE_CONTROLS':'COMMAND_HUB');
+  const [searchParams,setSearchParams]=useSearchParams();
+  const section = searchParams.get('section');
+  const activeTab = SETTINGS_TABS.find(tab=>tab.section===section)?.id ?? 'COMMAND_HUB';
+  const setActiveTab = (id:SettingsSectionTab) => {
+    const next=SETTINGS_TABS.find(tab=>tab.id===id);
+    if(next) setSearchParams(previous=>{const params=new URLSearchParams(previous);params.set('section',next.section);return params;});
+  };
   const [otpProvider, setOtpProvider] = useState<OtpProviderReadiness | null>(null);
   const [notifHealth, setNotifHealth] = useState<NotificationHealthResponse | null>(null);
 
@@ -151,10 +158,10 @@ function SettingsIdentityScope() {
             Settings · Modular Platform Configuration
           </div>
           <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-white">
-            System Settings, Exchange Controls &amp; Channel Architecture
+            Settings
           </h1>
           <p className="max-w-3xl text-sm text-slate-400">
-            Orchestrate active modules, exchange safety gates, automated reporting channels, social broadcasts, and workspace personalization in cleanly separated desks.
+            Manage your workspace, exchange connections and reports. Administration contains system controls, credentials, maintenance and business settings.
           </p>
         </div>
 
@@ -170,9 +177,9 @@ function SettingsIdentityScope() {
       {/* Clean Section Tabs (Reporting, Social Channels, Personalization, Exchange Controls, Command Hub) */}
       <nav
         aria-label="Settings Sections"
-        className="flex flex-wrap items-center gap-2 border-b border-slate-800/80 pb-3"
+        className="space-y-3 border-b border-slate-800/80 pb-3"
       >
-        {SETTINGS_TABS.map((tab) => (
+        {(['Workspace','Administration'] as const).map(group=><section key={group} aria-label={group} className="space-y-2"><h2 className="text-xs font-semibold text-slate-400">{group}</h2><div className="flex flex-wrap items-center gap-2">{SETTINGS_TABS.filter(tab=>tab.group===group).map((tab) => (
           <button
             key={tab.id}
             type="button"
@@ -187,20 +194,17 @@ function SettingsIdentityScope() {
           >
             {tab.label}
           </button>
-        ))}
+        ))}</div></section>)}
       </nav>
 
       {activeTab === 'COMMAND_HUB' && (
         <div className="space-y-6">
-          <OwnerConfigHealthPanel />
-          <AiProviderCredentialsPanel />
-          <CommandHubNotificationSettings />
-          <MaintenanceManagementPanel />
+          <div className="flex flex-wrap gap-2 text-sm"><Link to="/settings?section=secrets" className="rounded-lg border border-slate-700 px-3 py-2">Credentials &amp; health</Link><Link to="/settings?section=maintenance" className="rounded-lg border border-slate-700 px-3 py-2">Maintenance</Link><Link to="/settings?section=reporting" className="rounded-lg border border-slate-700 px-3 py-2">Notification controls</Link></div>
           <CommandControlSettingsHub />
         </div>
       )}
 
-      {activeTab === 'SECRETS_HEALTH' && <OwnerConfigHealthPanel />}
+      {activeTab === 'SECRETS_HEALTH' && <div className="space-y-6"><OwnerConfigHealthPanel /><AiProviderCredentialsPanel /></div>}
 
       {activeTab === 'BUSINESS_CONTROLS' && <AdminBusinessControlCenter />}
 
@@ -288,6 +292,8 @@ function SettingsIdentityScope() {
           </div>
         </section>
       )}
+
+      {activeTab === 'REPORTING' && <CommandHubNotificationSettings />}
 
       {activeTab === 'SOCIAL_CHANNELS' && (
         <section
