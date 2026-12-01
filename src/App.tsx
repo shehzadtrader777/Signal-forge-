@@ -32,6 +32,7 @@ const Dashboard = lazy(() =>
 const Portfolio = lazy(() =>
   import('./pages/Portfolio').then((m) => ({ default: m.Portfolio }))
 );
+const TradingStyleDesk = lazy(() => import('./components/TradingStyleDesk').then(m=>({default:m.TradingStyleDesk})));
 const Signals = lazy(() =>
   import('./pages/Signals').then((m) => ({ default: m.Signals }))
 );
@@ -172,6 +173,7 @@ function AppShell() {
                 <Route path="/dashboard" element={<Dashboard />} />
                 <Route path="/portfolio" element={<Portfolio />} />
                 <Route path="/signals" element={<Signals />} />
+                <Route path="/trading-desk" element={user ? <div className="mx-auto max-w-[1440px] p-4 sm:p-6"><TradingStyleDesk /></div> : <Navigate to="/login" replace />} />
                 <Route path="/signal-history" element={<SignalHistory />} />
                 <Route path="/backtesting" element={<Backtesting />} />
                 <Route

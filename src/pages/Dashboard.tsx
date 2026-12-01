@@ -1,3 +1,4 @@
+import { inferSignalTimeframe, matchesSignalTimeframe, matchesSignalAge, type SignalTimeframeFilter, type SignalAgeFilter } from '../lib/signalTimeMetadata';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Eye, Lock, RefreshCw, Wrench } from 'lucide-react';
@@ -36,6 +37,7 @@ import { useWorkspaceStore } from '../store/useWorkspaceStore';
 import { useApp } from '../context/AppContext';
 import { generateDeterministicCandles } from '../lib/marketData';
 import { apiFetch, hasVerifiedOperatorSession } from '../lib/apiClient';
+import { auth } from '../lib/firebase';
 import type { BackendExecutionPipelineSnapshot } from '../lib/executionPipeline';
 import { generateTopSignals, type TradingSignal } from '../lib/signals';
 import { runSmcVolumeProfileAgent, type SmcAgentAnalysis } from '../lib/smcAgent';
@@ -61,6 +63,7 @@ import {
 
 export function Dashboard() {
   const {
+    user,
     appLiveEnabled,
     selectedSymbol,
     setSelectedSymbol,
@@ -98,8 +101,14 @@ export function Dashboard() {
   const activeMonitorId = useWorkspaceStore((s) => s.activeMonitorId);
   const setActiveMonitor = useWorkspaceStore((s) => s.setActiveMonitor);
   const panels = useWorkspaceStore((s) => s.monitors[s.activeMonitorId].panels);
-  const [pipelineSnapshot, setPipelineSnapshot] =
-    useState<BackendExecutionPipelineSnapshot | null>(null);
+  const pipelineUid = user?.emailVerified === true ? user.uid : null;
+  const pipelineIdentity = useRef<{uid:string|null}>({uid:pipelineUid});
+  if (pipelineIdentity.current.uid !== pipelineUid) pipelineIdentity.current = {uid:pipelineUid};
+  const pipelineRequest = useRef(0);
+  const [pipelineRecord, setPipelineRecord] = useState<{
+    identity: {uid:string|null}; snapshot: BackendExecutionPipelineSnapshot;
+  } | null>(null);
+  const pipelineSnapshot = pipelineRecord?.identity === pipelineIdentity.current ? pipelineRecord.snapshot : null;
   const [initialWsGraceElapsed, setInitialWsGraceElapsed] = useState(false);
   const [inspectedSignalState, setInspectedSignalState] = useState<{
     signal: TradingSignal;
@@ -140,24 +149,42 @@ export function Dashboard() {
   );
 
   const fetchPipelineSnapshot = useCallback(async () => {
+    const identity = pipelineIdentity.current;
+    const request = ++pipelineRequest.current;
+    const currentUser = auth.currentUser;
+    const isCurrent = () => pipelineIdentity.current === identity &&
+      pipelineRequest.current === request && auth.currentUser === currentUser;
+    if (!identity.uid || currentUser?.uid !== identity.uid) {
+      setPipelineRecord(null);
+      return;
+    }
     try {
-      const res = await fetch('/api/pipeline/dashboard-snapshot');
-      if (!res.ok) return;
+      const res = await apiFetch('/api/pipeline/dashboard-snapshot', {cache:'no-store'});
+      if (!isCurrent()) return;
+      if (!res.ok) {setPipelineRecord(null);return;}
       const data = (await res.json()) as BackendExecutionPipelineSnapshot & {
-        snapshot?: BackendExecutionPipelineSnapshot;
+        provenance?: string; personalLedger?: boolean; settlementVerified?: boolean;
       };
-      const resolved = data?.snapshot ?? data;
-      if (resolved?.ok && Array.isArray(resolved.activeAwaitingSignals)) {
-        setPipelineSnapshot(resolved);
-      }
+      if (!isCurrent()) return;
+      if (data?.ok && data.provenance === 'SHARED_UNVERIFIED_PIPELINE' &&
+          data.personalLedger === false && data.settlementVerified === false &&
+          Array.isArray(data.activeAwaitingSignals)) {
+        setPipelineRecord({identity,snapshot:data});
+      } else setPipelineRecord(null);
     } catch {
-      // Keep last known snapshot on transient poll errors
+      if (isCurrent()) setPipelineRecord(null);
     }
   }, []);
 
-  useEffect(() => {
-    fetchPipelineSnapshot();
+  // Never install mutation response snapshots: refresh through the owner-authorized read.
+  const refreshAfterPipelineMutation = useCallback(() => {
+    void fetchPipelineSnapshot();
   }, [fetchPipelineSnapshot]);
+
+  useEffect(() => {
+    setPipelineRecord(null);
+    void fetchPipelineSnapshot();
+  }, [fetchPipelineSnapshot, pipelineUid]);
 
   useEffect(() => {
     if (!appLiveEnabled) return;
@@ -292,7 +319,7 @@ export function Dashboard() {
         patternResultToTradingSignal(pat, c, newsItems, signalTickers[pat.symbol])
       );
     }
-    return list;
+    return list.map(signal=>({...signal,analysisTimeframe:signal.analysisTimeframe??inferSignalTimeframe(liveCandlesMap[signal.symbol]??[])}));
   }, [
     topSignals,
     activeSmcAnalysis,
@@ -635,6 +662,10 @@ export function Dashboard() {
     [pinnedSignals]
   );
 
+  const [cardTimeframe,setCardTimeframe]=useState<SignalTimeframeFilter>('ALL');
+  const [cardAge,setCardAge]=useState<SignalAgeFilter>('ALL');
+  const [cardNow,setCardNow]=useState(()=>Date.now());
+  useEffect(()=>{const timer=window.setInterval(()=>setCardNow(Date.now()),15000);return()=>window.clearInterval(timer);},[]);
   const displayedSignalCards = useMemo(() => {
     const items: Array<{ signal: TradingSignal; record: (typeof pinnedSignals)[number] | undefined }> =
       pinnedSignals.map((rec) => ({ signal: rec.signal, record: rec }));
@@ -650,6 +681,7 @@ export function Dashboard() {
 
     return items.slice(0, MAX_PINNED_SIGNALS);
   }, [pinnedSignals, combinedCandidateSignals]);
+  const timeFilteredCards=displayedSignalCards.filter(item=>matchesSignalTimeframe(item.signal.analysisTimeframe,cardTimeframe)&&matchesSignalAge(item.signal.generatedAt,cardAge,cardNow));
 
   return (
     <div>
@@ -721,12 +753,14 @@ export function Dashboard() {
             {panels.agentSyncAudit && <AgentSyncAndRenderAuditPanel />}
 
             {/* Entry-Zone Validated Signal Cards & Zero-Clutter Backend Execution Logs */}
+            {(panels.activeEntryZoneSignals || panels.backendExecutionLogs || panels.prePumpSupportDesk) && <p className="text-xs text-slate-400">Shared owner-only pipeline · unverified execution state, not a personal ledger or verified settlement.</p>}
             {(panels.activeEntryZoneSignals || panels.backendExecutionLogs) && (
               <EntryZoneAndExecutionPanel
+                key={pipelineUid ?? 'signed-out'}
                 snapshot={pipelineSnapshot}
                 showActiveSignals={panels.activeEntryZoneSignals}
                 showExecutionLogs={panels.backendExecutionLogs}
-                onSnapshotUpdated={setPipelineSnapshot}
+                onSnapshotUpdated={refreshAfterPipelineMutation}
                 onSelectSymbol={setSelectedSymbol}
               />
             )}
@@ -737,9 +771,10 @@ export function Dashboard() {
             {/* Overhauled Pre-Pump Support Desk & Top Gainers (Immediate Support Execution + Hold Until Max Profit TP3) */}
             {panels.prePumpSupportDesk && (
               <TopGainersPanel
+                key={pipelineUid ?? 'signed-out'}
                 prioritizedSymbols={topSignals.map((s) => s.symbol)}
                 prePumpMonitor={pipelineSnapshot?.prePumpSupportMonitor}
-                onPipelineSnapshotUpdated={setPipelineSnapshot}
+                onPipelineSnapshotUpdated={refreshAfterPipelineMutation}
               />
             )}
 
@@ -786,7 +821,7 @@ export function Dashboard() {
                 <h2 className="mt-0.5 font-display text-2xl font-bold text-white tracking-tight flex items-center gap-2">
                   <Lock className="h-5 w-5 text-cyan-400 shrink-0" aria-hidden="true" />
                   <span>
-                    Active Top {Math.max(MIN_PINNED_SIGNALS, displayedSignalCards.length)} Pre-Pump &amp; AI Signals ({timeframe})
+                    {timeFilteredCards.length} Pre-Pump &amp; AI Signals · Scan {timeframe}
                   </span>
                 </h2>
               </div>
@@ -813,11 +848,13 @@ export function Dashboard() {
               </div>
             </div>
 
+            <div className="flex flex-wrap items-center gap-3 text-xs text-slate-300"><label>Analysis timeframe <select value={cardTimeframe} onChange={e=>setCardTimeframe(e.target.value as SignalTimeframeFilter)} className="rounded border border-slate-700 bg-[#0d1527] p-2"><option value="ALL">All</option>{['15m','1h','4h','1d','UNKNOWN'].map(tf=><option key={tf} value={tf}>{tf.toUpperCase()}</option>)}</select></label><label>Signal age <select value={cardAge} onChange={e=>setCardAge(e.target.value as SignalAgeFilter)} className="rounded border border-slate-700 bg-[#0d1527] p-2"><option value="ALL">Any time</option><option value="15M">Last 15m</option><option value="1H">Last 1h</option><option value="24H">Last 24h</option><option value="7D">Last 7 days</option><option value="30D">Last 30 days</option></select></label></div>
+            {!timeFilteredCards.length&&<p className="text-xs text-slate-400">No signals match these time filters.</p>}
             <div
               data-testid="active-signals-grid"
               className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4"
             >
-              {displayedSignalCards.map((item, idx) => (
+              {timeFilteredCards.map((item, idx) => (
                 <SignalCard
                   key={`${item.signal.symbol}_${item.signal.direction}`}
                   signal={item.signal}

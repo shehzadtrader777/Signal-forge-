@@ -43,6 +43,7 @@ import type {
 } from '../lib/freqtradeCoreEngine';
 import type { CoreSourceModuleDescriptor } from '../lib/freqtradeCoreServer';
 import { apiFetch } from '../lib/apiClient';
+import { useApp } from '../context/AppContext';
 
 type TerminalTabId = 'EXECUTION' | 'RPC_AUDIT' | 'LEDGER' | 'CORE_CODE';
 
@@ -147,7 +148,12 @@ function formatPrice(value: number): string {
 }
 
 export const FreqtradeUnifiedTerminal = memo(function FreqtradeUnifiedTerminal() {
+  const {user}=useApp();
+  const uid=user?.emailVerified===true?user.uid:null;
+  const identityRef=useRef<{uid:string|null}>({uid});
+  if(identityRef.current.uid!==uid)identityRef.current={uid};
   const [snapshot, setSnapshot] = useState<FreqtradeSnapshotPayload | null>(null);
+  useEffect(()=>{setSnapshot(null);setBusy(false);setNotice(null);},[uid]);
   const [activeTab, setActiveTab] = useState<TerminalTabId>('EXECUTION');
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<{ readonly tone: 'OK' | 'WARN' | 'ERR'; readonly text: string } | null>(
@@ -172,15 +178,17 @@ export const FreqtradeUnifiedTerminal = memo(function FreqtradeUnifiedTerminal()
   const [copiedSource, setCopiedSource] = useState(false);
 
   const fetchState = useCallback(async () => {
+    const identity=identityRef.current;
+    if(!identity.uid)return;
     try {
-      const res = await fetch('/api/freqtrade/state');
-      if (!res.ok) return;
+      const res = await apiFetch('/api/freqtrade/state',{cache:'no-store'});
+      if(identityRef.current!==identity)return;
+      if (!res.ok) {setSnapshot(null);return;}
       const data = (await res.json()) as { ok?: boolean; snapshot?: FreqtradeSnapshotPayload };
-      if (data.ok && data.snapshot) {
-        setSnapshot(data.snapshot);
-      }
+      if(identityRef.current!==identity)return;
+      if (data.ok && data.snapshot) {setSnapshot(data.snapshot);}else{setSnapshot(null);}
     } catch {
-      // Keep last known snapshot
+      if(identityRef.current===identity)setSnapshot(null);
     }
   }, []);
 
@@ -191,7 +199,7 @@ export const FreqtradeUnifiedTerminal = memo(function FreqtradeUnifiedTerminal()
       void fetchState();
     }, 15_000);
     return () => window.clearInterval(timer);
-  }, [fetchState]);
+  }, [fetchState,uid]);
 
   const sourceCacheRef = useRef(sourceCache);
   sourceCacheRef.current = sourceCache;
@@ -227,6 +235,8 @@ export const FreqtradeUnifiedTerminal = memo(function FreqtradeUnifiedTerminal()
   }, [activeTab, loadCoreSource, selectedModuleId]);
 
   const handleModeSwitch = useCallback(async (mode: UnifiedTradingMode) => {
+    const identity=identityRef.current;
+    if(!identity.uid)return;
     setBusy(true);
     try {
       const res = await apiFetch('/api/freqtrade/mode', {
@@ -240,17 +250,21 @@ export const FreqtradeUnifiedTerminal = memo(function FreqtradeUnifiedTerminal()
         error?: string;
         snapshot?: FreqtradeSnapshotPayload;
       };
-      if (data.snapshot) setSnapshot(data.snapshot);
+      if(identityRef.current!==identity)return;
+      if(res.status===401||res.status===403)setSnapshot(null);
+      else if (data.snapshot) setSnapshot(data.snapshot);
       setNotice({
         tone: data.ok ? 'OK' : 'WARN',
         text: data.message ?? data.error ?? (data.ok ? `Switched to ${mode}` : 'Mode transition rejected.'),
       });
     } finally {
-      setBusy(false);
+      if(identityRef.current===identity)setBusy(false);
     }
   }, []);
 
   const handleExecuteSignal = useCallback(async () => {
+    const identity=identityRef.current;
+    if(!identity.uid)return;
     setBusy(true);
     try {
       const numericStake = Number(stakeUsd) || 500;
@@ -276,17 +290,21 @@ export const FreqtradeUnifiedTerminal = memo(function FreqtradeUnifiedTerminal()
         error?: string;
         snapshot?: FreqtradeSnapshotPayload;
       };
-      if (data.snapshot) setSnapshot(data.snapshot);
+      if(identityRef.current!==identity)return;
+      if(res.status===401||res.status===403)setSnapshot(null);
+      else if (data.snapshot) setSnapshot(data.snapshot);
       setNotice({
         tone: data.ok ? 'OK' : 'ERR',
         text: data.message ?? data.error ?? 'Signal execution request processed.',
       });
     } finally {
-      setBusy(false);
+      if(identityRef.current===identity)setBusy(false);
     }
   }, [exchange, leverage, marketType, side, stakeUsd, symbol]);
 
   const handleClosePosition = useCallback(async (pos: DryRunPositionRecord) => {
+    const identity=identityRef.current;
+    if(!identity.uid)return;
     setBusy(true);
     try {
       const res = await apiFetch(`/api/freqtrade/positions/${pos.tradeId}/close`, {
@@ -300,17 +318,21 @@ export const FreqtradeUnifiedTerminal = memo(function FreqtradeUnifiedTerminal()
         error?: string;
         snapshot?: FreqtradeSnapshotPayload;
       };
-      if (data.snapshot) setSnapshot(data.snapshot);
+      if(identityRef.current!==identity)return;
+      if(res.status===401||res.status===403)setSnapshot(null);
+      else if (data.snapshot) setSnapshot(data.snapshot);
       setNotice({
         tone: data.ok ? 'OK' : 'ERR',
         text: data.message ?? data.error ?? 'Position close processed.',
       });
     } finally {
-      setBusy(false);
+      if(identityRef.current===identity)setBusy(false);
     }
   }, []);
 
   const handleSyncMarketTick = useCallback(async () => {
+    const identity=identityRef.current;
+    if(!identity.uid)return;
     setBusy(true);
     try {
       const res = await apiFetch('/api/freqtrade/tick', {
@@ -325,7 +347,9 @@ export const FreqtradeUnifiedTerminal = memo(function FreqtradeUnifiedTerminal()
         error?: string;
         snapshot?: FreqtradeSnapshotPayload;
       };
-      if (data.snapshot) setSnapshot(data.snapshot);
+      if(identityRef.current!==identity)return;
+      if(res.status===401||res.status===403)setSnapshot(null);
+      else if (data.snapshot) setSnapshot(data.snapshot);
       setNotice({
         tone: data.ok ? 'OK' : 'ERR',
         text: !data.ok
@@ -335,13 +359,15 @@ export const FreqtradeUnifiedTerminal = memo(function FreqtradeUnifiedTerminal()
             : 'Synced authoritative server live prices & trailing stops across open positions.',
       });
     } finally {
-      setBusy(false);
+      if(identityRef.current===identity)setBusy(false);
     }
   }, []);
 
   const handleRunRpc = useCallback(async (cmd: string) => {
     const trimmed = cmd.trim();
     if (!trimmed) return;
+    const identity=identityRef.current;
+    if(!identity.uid)return;
     setBusy(true);
     try {
       const res = await apiFetch('/api/freqtrade/rpc/command', {
@@ -355,17 +381,21 @@ export const FreqtradeUnifiedTerminal = memo(function FreqtradeUnifiedTerminal()
         error?: string;
         snapshot?: FreqtradeSnapshotPayload;
       };
-      if (data.snapshot) setSnapshot(data.snapshot);
+      if(identityRef.current!==identity)return;
+      if(res.status===401||res.status===403)setSnapshot(null);
+      else if (data.snapshot) setSnapshot(data.snapshot);
       setNotice({
         tone: data.ok ? 'OK' : 'WARN',
         text: data.error ?? `Telegram RPC ${trimmed} executed.`,
       });
     } finally {
-      setBusy(false);
+      if(identityRef.current===identity)setBusy(false);
     }
   }, []);
 
   const handleDispatchAudit = useCallback(async () => {
+    const identity=identityRef.current;
+    if(!identity.uid)return;
     setBusy(true);
     try {
       const res = await apiFetch('/api/freqtrade/audit/dispatch', {
@@ -378,7 +408,9 @@ export const FreqtradeUnifiedTerminal = memo(function FreqtradeUnifiedTerminal()
         audit?: SystemAuditLogEntry;
         snapshot?: FreqtradeSnapshotPayload;
       };
-      if (data.snapshot) setSnapshot(data.snapshot);
+      if(identityRef.current!==identity)return;
+      if(res.status===401||res.status===403)setSnapshot(null);
+      else if (data.snapshot) setSnapshot(data.snapshot);
       setNotice({
         tone: 'OK',
         text: data.audit
@@ -386,7 +418,7 @@ export const FreqtradeUnifiedTerminal = memo(function FreqtradeUnifiedTerminal()
           : 'System Audit snapshot recorded.',
       });
     } finally {
-      setBusy(false);
+      if(identityRef.current===identity)setBusy(false);
     }
   }, []);
 

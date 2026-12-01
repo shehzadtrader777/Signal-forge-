@@ -32,10 +32,11 @@ export function expectedDestination(mode: TradingMode): OrderDestination {
 
 /** Default-deny mode gate: fail closed if fields are absent or mode is unknown. */
 export function authorizeOrderRoute(permit: ExecutionPermit): boolean {
-  if (permit.emergencyHalt || !permit.authenticated || !permit.riskApproved) return false;
+  if (!permit || (permit.mode !== 'PAPER' && permit.mode !== 'DEMO' && permit.mode !== 'LIVE')) return false;
+  if (permit.emergencyHalt !== false || permit.authenticated !== true || permit.riskApproved !== true) return false;
   if (permit.requestedDestination !== expectedDestination(permit.mode)) return false;
   if (permit.mode === 'PAPER') return true;
-  if (!permit.exchangeConfigured) return false;
+  if (permit.exchangeConfigured !== true) return false;
   if (permit.mode === 'DEMO') return true;
   return permit.serverLiveEnabled === true
     && permit.accountLiveApproved === true

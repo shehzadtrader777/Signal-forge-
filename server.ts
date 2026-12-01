@@ -1,3 +1,14 @@
+import { isConfiguredDeveloperChat } from './src/lib/telegramStreams';
+import { TelegramWebhookReplayStore, telegramReplayBotId } from './src/lib/telegramWebhookReplayStore';
+import { validateDemoAccountResponse, parseDemoProbeVenue } from './src/lib/step3ReadinessAudit';
+import { classifyStopLevel, type RecordedCloseReason } from './src/lib/historyExitClassification';
+import { PublicSpotResearchStream } from './src/lib/publicSpotResearchStreamServer';
+import { ScopedDemoAccountRegistry } from './src/lib/scopedDemoAccountRegistryServer';
+import { preflightAccountSelection } from './src/lib/scopedExchangeAccount';
+import { isOtpChallengeBoundToPrincipal } from './src/lib/otpChallenge';
+import { probePublicSpotFeed } from './src/lib/publicSpotFeedProbeServer';
+import { verifySignedResearchAlert } from './src/lib/signedResearchAlertServer';
+import { ResearchAlertReplayStore } from './src/lib/researchAlertReplayStore';
 import { resolveSessionSigningKey, isManualVaultGainDemoEnabled } from './src/lib/serverSecurityPolicy.mjs';
 import dotenv from 'dotenv';
 import fs from 'node:fs';
@@ -249,6 +260,7 @@ import {
   parseBybitFiveMinuteKlines,
   computeRelativeVolumeObservation,
 } from './src/lib/realVolumeCandles';
+import {WATCH_INTERVALS,bybitWatchInterval,inspectScalpCandles,combineScalpObservations,type ScalpInterval} from './src/lib/scalpResearch';
 import {
   DEFAULT_MAX_EXECUTION_SLIPPAGE_PCT,
   MAX_WS_RECONNECT_ATTEMPTS,
@@ -1166,6 +1178,7 @@ const BOOT_ENV_PERSISTENCE = recordBootPresenceSnapshot({
 // Stored strictly as salted HMAC-SHA256 hashes (zero plaintext OTP retained in memory or logs)
 interface LiveOtpChallenge {
   id: string;
+  ownerUid: string;
   codeHash: string;
   recipient: string;
   createdAt: number;
@@ -2598,7 +2611,6 @@ const gainerAlertsLog: GainerAlertEvent[] = [];
 const previousGainerSnapshot = new Map<string, { rank: number; change: number }>();
 const lastGainerAlertTime = new Map<string, number>();
 
-let discoveredTelegramChatId: string | null = null;
 let boundDeveloperChatId: string | null = resolveTelegramConfig(process.env).devChatId;
 let autoBoundDeveloperViaWebhook = false;
 
@@ -3545,38 +3557,6 @@ function sampleSystemHealthAndLatencies(): {
   };
 }
 
-async function resolveTelegramChatId(token: string): Promise<string | null> {
-  const configuredChatId = getPublicChannelChatId();
-  if (configuredChatId) return configuredChatId;
-  if (discoveredTelegramChatId) return discoveredTelegramChatId;
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 3000);
-  try {
-    const res = await fetch(`https://api.telegram.org/bot${token}/getUpdates?limit=10`, {
-      signal: controller.signal,
-    });
-    if (!res.ok) return null;
-    const json = await res.json();
-    const updates = Array.isArray(json.result) ? json.result : [];
-    for (let i = updates.length - 1; i >= 0; i--) {
-      const chat = updates[i]?.message?.chat ?? updates[i]?.channel_post?.chat;
-      const chatId = chat?.id;
-      if (chatId !== undefined && chatId !== null) {
-        if (chat?.type === 'private' && !boundDeveloperChatId) {
-          boundDeveloperChatId = String(chatId);
-        }
-        discoveredTelegramChatId = String(chatId);
-        return discoveredTelegramChatId;
-      }
-    }
-  } catch {
-    // Best-effort lookup
-  } finally {
-    clearTimeout(timer);
-  }
-  return null;
-}
-
 async function sendTelegramRawMessage(params: {
   chatId: string;
   text: string;
@@ -3610,12 +3590,7 @@ async function sendTelegramAlertIfConfigured(
   }
   const token = getTelegramBotToken();
   if (!token) return false;
-  const configuredChatId = getPublicChannelChatId();
-  const rawChannel = preferChannel ? process.env.TELEGRAM_CHANNEL_ID : undefined;
-  const normalizedChannel = rawChannel
-    ? rawChannel.replace(/^https?:\/\/t\.me\//i, '@').replace(/^@@+/, '@')
-    : undefined;
-  const chatId = configuredChatId || normalizedChannel || (await resolveTelegramChatId(token));
+  const chatId = preferChannel ? getPublicChannelChatId() : getDeveloperPrivateChatId();
   if (!chatId) return false;
 
   const targetStream = preferChannel ? 'PUBLIC_CHANNEL' : 'PERSONAL_ADMIN';
@@ -4804,8 +4779,10 @@ async function startServer() {
     limit: '6mb',
   });
   const defaultJsonParser = express.json({ limit: '256kb' });
+  const signedAlertRawParser = express.raw({ type: 'application/json', limit: '16kb', inflate: false });
   app.use((req, res, next) => {
     const normalizedPath = req.path.replace(/\/+$/, '');
+    if (normalizedPath === '/api/research/signed-alert') return signedAlertRawParser(req, res, next);
     if (normalizedPath === '/api/scanner/upload') {
       const ct = String(req.headers['content-type'] || '').toLowerCase();
       if (
@@ -4958,7 +4935,8 @@ async function startServer() {
     });
   });
 
-  app.post('/api/subscription/activate', requireOperatorAuth, standardWriteRateLimit, async (req, res) => {
+  // Owner-only manual test grant; public billing activation remains unavailable.
+  app.post('/api/subscription/activate', requireOperatorAuth, requireMasterControlOwner, standardWriteRateLimit, async (req, res) => {
     const rawToken = extractFirebaseIdTokenFromRequest(req);
     const verified = rawToken ? await verifyFirebaseIdToken(rawToken) : null;
     if (!verified) {
@@ -5704,16 +5682,20 @@ async function startServer() {
 
       let exitStatus: SandboxPosition['status'] | null = null;
       let exitReason = '';
+      let recordedCloseReason: RecordedCloseReason | undefined;
       if (reversed) {
         exitStatus = 'CLOSED_REVERSAL';
+        recordedCloseReason = 'REVERSAL';
         exitReason = `Structural trend reversal confirmed @ $${livePrice} — closing active ${pos.marketType ?? 'SPOT'} leg`;
       } else if (hitTp5x || (hitStop && trail.activated)) {
         exitStatus = 'CLOSED_TP';
+        recordedCloseReason = hitTp5x ? 'TP' : classifyStopLevel(pos.direction,pos.entryPrice,pos.initialStopLoss,pos.trailingStopLoss) ?? undefined;
         exitReason = hitTp5x
           ? `Min 1:5 (${rlTuningState.atrTrailingTpMultiplier}x ATR) Trailing Take-Profit ($${pos.trailingTakeProfit5xAtr}) reached @ $${livePrice}`
           : `ATR Trailing Profit-Lock stop ($${pos.trailingStopLoss}) triggered @ $${livePrice}`;
       } else if (hitStop) {
         exitStatus = 'CLOSED_TRAIL_SL';
+        recordedCloseReason = classifyStopLevel(pos.direction,pos.entryPrice,pos.initialStopLoss,pos.trailingStopLoss) ?? undefined;
         exitReason = `2.0% Max Risk Cap protective stop ($${pos.trailingStopLoss}) triggered @ $${livePrice}`;
       }
 
@@ -5725,6 +5707,7 @@ async function startServer() {
         });
         crossWalletBalanceUsd = settlement.updatedWalletBalanceUsd;
         pos.status = exitStatus;
+        pos.recordedCloseReason = recordedCloseReason;
         pos.pnlUsd = settlement.netRealizedPnlUsd;
         pos.pnlPercent = settlement.pnlPercent;
         pos.roePercent = settlement.roePercent;
@@ -5808,6 +5791,7 @@ async function startServer() {
             });
             crossWalletBalanceUsd = settlement.updatedWalletBalanceUsd;
             hedgePos.status = 'CLOSED_REVERSAL';
+            hedgePos.recordedCloseReason = 'REVERSAL';
             hedgePos.pnlUsd = settlement.netRealizedPnlUsd;
             hedgePos.pnlPercent = settlement.pnlPercent;
             hedgePos.roePercent = settlement.roePercent;
@@ -5894,6 +5878,7 @@ async function startServer() {
           skepticVerdict: 'APPROVED',
           autonomousEntry: true,
           entrySourceReason: `Sentinel ${trade.action}: ${trade.reason}`,
+          hedgeEntry: trade.action === 'PREEMPTIVE_HEDGE_SHORT',
           openedAt: new Date().toISOString(),
         };
 
@@ -6285,14 +6270,15 @@ async function startServer() {
   });
 
   // RL Performance Auto-Tuning Endpoints
-  app.get('/api/autonomous/tune', (_req, res) => {
+  app.get('/api/autonomous/tune', requireOperatorAuth, requireMasterControlOwner, (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
     res.json({
       ok: true,
       tuning: rlTuningState,
     });
   });
 
-  app.post('/api/autonomous/tune', requireOperatorAuth, standardWriteRateLimit, requirePremiumSubscription('AGENT_OVERRIDE'), (req, res) => {
+  app.post('/api/autonomous/tune', requireOperatorAuth, requireMasterControlOwner, standardWriteRateLimit, requirePremiumSubscription('AGENT_OVERRIDE'), (req, res) => {
     if (typeof req.body?.enabled === 'boolean') {
       rlTuningState.enabled = req.body.enabled;
     }
@@ -6311,7 +6297,8 @@ async function startServer() {
   });
 
   // Autonomous Emergency Flash-Crash Stablecoin Liquidation Endpoints
-  app.get('/api/autonomous/liquidation-state', (_req, res) => {
+  app.get('/api/autonomous/liquidation-state', requireOperatorAuth, requireMasterControlOwner, (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
     emergencyLiquidationState.totalStablecoinReserveUsd = Number(crossWalletBalanceUsd.toFixed(2));
     res.json({
       ok: true,
@@ -6319,7 +6306,7 @@ async function startServer() {
     });
   });
 
-  app.post('/api/autonomous/emergency-liquidate', requireOperatorAuth, standardWriteRateLimit, requirePremiumSubscription('EXECUTION'), (req, res) =>
+  app.post('/api/autonomous/emergency-liquidate', requireOperatorAuth, requireMasterControlOwner, standardWriteRateLimit, requirePremiumSubscription('EXECUTION'), (req, res) =>
     executionMutex.runExclusive(() => {
     const stablecoinAsset = req.body?.stablecoinAsset === 'USDC' ? 'USDC' : 'USDT';
     const triggerReason = String(
@@ -6380,7 +6367,8 @@ async function startServer() {
   );
 
   // Multi-Exchange Arbitrage Endpoints
-  app.get('/api/arbitrage/status', (_req, res) => {
+  app.get('/api/arbitrage/status', requireOperatorAuth, requireMasterControlOwner, (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
     arbitrageOpportunitiesCache = scanCrossExchangeArbitrage(multiExchangeDepthCache);
     res.json({
       ok: true,
@@ -6390,7 +6378,7 @@ async function startServer() {
     });
   });
 
-  app.post('/api/arbitrage/execute', requireOperatorAuth, standardWriteRateLimit, requirePremiumSubscription('EXECUTION'), (req, res) =>
+  app.post('/api/arbitrage/execute', requireOperatorAuth, requireMasterControlOwner, standardWriteRateLimit, requirePremiumSubscription('EXECUTION'), (req, res) =>
     executionMutex.runExclusive(() => {
     if (!enforceMaintenanceOrderGate(res, { kind: 'NEW_ENTRY', source: 'ARBITRAGE' })) return;
     reconcileServerForgeCapital();
@@ -6470,7 +6458,8 @@ async function startServer() {
   );
 
   // Institutional Social Copy Trading Endpoints
-  app.get('/api/copy-trading/status', (_req, res) => {
+  app.get('/api/copy-trading/status', requireOperatorAuth, requireMasterControlOwner, (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
     res.json({
       ok: true,
       accounts: institutionalCopyAccounts,
@@ -6515,20 +6504,23 @@ async function startServer() {
     });
   };
 
-  app.get('/api/portfolio/state', (_req, res) => {
+  app.get('/api/portfolio/state', requireOperatorAuth, requireMasterControlOwner, (_req, res) => {
+    res.setHeader('Cache-Control','no-store');
     const evaluation = evaluateCurrentServerPortfolio();
     res.json({
       ok: true,
       holdings: portfolioHoldings,
       stablecoinReserveUsd: portfolioReserveUsd,
       config: portfolioConfig,
+      personalPortfolio: false,
+      settlementVerified: false,
       lastRebalanceAt: portfolioLastRebalanceAt,
       history: portfolioRebalanceHistory,
       evaluation,
     });
   });
 
-  app.post('/api/portfolio/config', requireOperatorAuth, standardWriteRateLimit, requirePremiumSubscription('EXECUTION'), (req, res) => {
+  app.post('/api/portfolio/config', requireOperatorAuth, requireMasterControlOwner, standardWriteRateLimit, requirePremiumSubscription('EXECUTION'), (req, res) => {
     portfolioConfig = normalizeRebalanceConfig(req.body || {}, portfolioConfig);
     const evaluation = evaluateCurrentServerPortfolio();
     res.json({
@@ -6538,7 +6530,7 @@ async function startServer() {
     });
   });
 
-  app.post('/api/portfolio/holdings', requireOperatorAuth, standardWriteRateLimit, requirePremiumSubscription('EXECUTION'), (req, res) => {
+  app.post('/api/portfolio/holdings', requireOperatorAuth, requireMasterControlOwner, standardWriteRateLimit, requirePremiumSubscription('EXECUTION'), (req, res) => {
     const symbol = String(req.body?.symbol || '').toUpperCase();
     if (symbol === 'USDT') {
       portfolioReserveUsd = Math.max(0, safeFiniteNumber(req.body?.reserveUsd, portfolioReserveUsd));
@@ -6563,7 +6555,7 @@ async function startServer() {
     });
   });
 
-  app.post('/api/portfolio/rebalance', requireOperatorAuth, standardWriteRateLimit, requirePremiumSubscription('EXECUTION'), (_req, res) => {
+  app.post('/api/portfolio/rebalance', requireOperatorAuth, requireMasterControlOwner, standardWriteRateLimit, requirePremiumSubscription('EXECUTION'), (_req, res) => {
     const evaluationBefore = evaluateCurrentServerPortfolio();
     const exec = executePortfolioRebalance({
       holdings: portfolioHoldings,
@@ -6587,7 +6579,7 @@ async function startServer() {
     });
   });
 
-  app.post('/api/portfolio/reset', requireOperatorAuth, standardWriteRateLimit, requirePremiumSubscription('EXECUTION'), (_req, res) => {
+  app.post('/api/portfolio/reset', requireOperatorAuth, requireMasterControlOwner, standardWriteRateLimit, requirePremiumSubscription('EXECUTION'), (_req, res) => {
     portfolioHoldings = DEFAULT_PORTFOLIO_SEEDS.map((h) => ({ ...h }));
     portfolioReserveUsd = DEFAULT_STABLECOIN_RESERVE_USD;
     portfolioConfig = { ...DEFAULT_REBALANCE_CONFIG };
@@ -7099,7 +7091,8 @@ async function startServer() {
     });
   });
 
-  app.get('/api/forge-capital/state', (_req, res) => {
+  app.get('/api/forge-capital/state', requireOperatorAuth, requireMasterControlOwner, (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
     try {
       const state = reconcileServerForgeCapital();
       return res.json({ ok: true, state });
@@ -7118,7 +7111,7 @@ async function startServer() {
     }
   });
 
-  app.post('/api/forge-capital/config', requireOperatorAuth, standardWriteRateLimit, requirePremiumSubscription('EXECUTION'), (req, res) => {
+  app.post('/api/forge-capital/config', requireOperatorAuth, requireMasterControlOwner, standardWriteRateLimit, requirePremiumSubscription('EXECUTION'), (req, res) => {
     try {
       const body = req.body && typeof req.body === 'object' ? req.body : {};
       const sanitizedModuleLimits: Partial<Record<ForgeModuleId, number>> = {};
@@ -7156,7 +7149,7 @@ async function startServer() {
     }
   });
 
-  app.post('/api/forge-capital/reconcile', requireOperatorAuth, standardWriteRateLimit, requirePremiumSubscription('EXECUTION'), (req, res) => {
+  app.post('/api/forge-capital/reconcile', requireOperatorAuth, requireMasterControlOwner, standardWriteRateLimit, requirePremiumSubscription('EXECUTION'), (req, res) => {
     try {
       const rawBaseline = req.body?.submittedBaselineEquityUsd;
       const parsedBaseline = rawBaseline !== undefined ? Number(rawBaseline) : undefined;
@@ -7181,7 +7174,7 @@ async function startServer() {
     }
   });
 
-  app.post('/api/forge-capital/module-status', requireOperatorAuth, standardWriteRateLimit, requirePremiumSubscription('AGENT_OVERRIDE'), (req, res) => {
+  app.post('/api/forge-capital/module-status', requireOperatorAuth, requireMasterControlOwner, standardWriteRateLimit, requirePremiumSubscription('AGENT_OVERRIDE'), (req, res) => {
     try {
       const rawModuleId = req.body?.moduleId;
       if (!isForgeModuleId(rawModuleId)) {
@@ -7241,7 +7234,7 @@ async function startServer() {
     }
   });
 
-  app.post('/api/forge-capital/failsafe/challenge', requireOperatorAuth, failsafeRateLimit, requirePremiumSubscription('EXECUTION'), async (_req, res) => {
+  app.post('/api/forge-capital/failsafe/challenge', requireOperatorAuth, requireMasterControlOwner, failsafeRateLimit, requirePremiumSubscription('EXECUTION'), async (_req, res) => {
     try {
       if (!forgeCapitalState.failSafe.engaged || !forgeCapitalState.failSafe.immutableSealId) {
         return res.status(409).json({
@@ -7300,7 +7293,7 @@ async function startServer() {
     }
   });
 
-  app.post('/api/forge-capital/failsafe/recover', requireOperatorAuth, failsafeRateLimit, requirePremiumSubscription('EXECUTION'), (req, res) => {
+  app.post('/api/forge-capital/failsafe/recover', requireOperatorAuth, requireMasterControlOwner, failsafeRateLimit, requirePremiumSubscription('EXECUTION'), (req, res) => {
     try {
       const confirmationCode = String(req.body?.confirmationCode || '').trim();
       const operatorReason = String(req.body?.operatorReason || '').trim();
@@ -7369,7 +7362,7 @@ async function startServer() {
     }
   });
 
-  app.post('/api/forge-capital/api-error', requireOperatorAuth, standardWriteRateLimit, requirePremiumSubscription('TELEMETRY'), (req, res) => {
+  app.post('/api/forge-capital/api-error', requireOperatorAuth, requireMasterControlOwner, standardWriteRateLimit, requirePremiumSubscription('TELEMETRY'), (req, res) => {
     try {
       const market =
         req.body?.market === 'USD_M_FUTURES'
@@ -7398,7 +7391,7 @@ async function startServer() {
     }
   });
 
-  app.post('/api/forge-capital/route', requireOperatorAuth, standardWriteRateLimit, requirePremiumSubscription('EXECUTION'), (req, res) =>
+  app.post('/api/forge-capital/route', requireOperatorAuth, requireMasterControlOwner, standardWriteRateLimit, requirePremiumSubscription('EXECUTION'), (req, res) =>
     executionMutex.runExclusive(async () => {
     if (!enforceMaintenanceOrderGate(res, { kind: 'NEW_ENTRY', source: 'AI_SIGNAL' })) return;
     try {
@@ -7623,7 +7616,7 @@ async function startServer() {
     })
   );
 
-  app.post('/api/copy-trading/toggle', requireOperatorAuth, standardWriteRateLimit, requirePremiumSubscription('EXECUTION'), (req, res) => {
+  app.post('/api/copy-trading/toggle', requireOperatorAuth, requireMasterControlOwner, standardWriteRateLimit, requirePremiumSubscription('EXECUTION'), (req, res) => {
     const accountId = String(req.body?.accountId || '');
     const acc = institutionalCopyAccounts.find((a) => a.id === accountId);
     if (!acc) {
@@ -7634,7 +7627,7 @@ async function startServer() {
     res.json({ ok: true, account: acc, accounts: institutionalCopyAccounts });
   });
 
-  app.post('/api/copy-trading/mirror', requireOperatorAuth, standardWriteRateLimit, requirePremiumSubscription('EXECUTION'), (req, res) =>
+  app.post('/api/copy-trading/mirror', requireOperatorAuth, requireMasterControlOwner, standardWriteRateLimit, requirePremiumSubscription('EXECUTION'), (req, res) =>
     executionMutex.runExclusive(() => {
     if (!enforceMaintenanceOrderGate(res, { kind: 'NEW_ENTRY', source: 'COPY_TRADING' })) return;
     reconcileServerForgeCapital();
@@ -7843,7 +7836,8 @@ async function startServer() {
     });
   });
 
-  app.get('/api/autonomous/state', (_req, res) => {
+  app.get('/api/autonomous/state', requireOperatorAuth, requireMasterControlOwner, (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
     const openPositions = sandboxPositions.filter((p) => p.status === 'OPEN');
     res.json({
       ok: true,
@@ -7863,7 +7857,7 @@ async function startServer() {
     });
   });
 
-  app.post('/api/autonomous/toggle', requireOperatorAuth, standardWriteRateLimit, requirePremiumSubscription('AGENT_OVERRIDE'), async (req, res) => {
+  app.post('/api/autonomous/toggle', requireOperatorAuth, requireMasterControlOwner, standardWriteRateLimit, requirePremiumSubscription('AGENT_OVERRIDE'), async (req, res) => {
     const principal =
       (req as express.Request & { subscriberPrincipal?: SubscriptionPrincipal }).subscriberPrincipal ??
       UNAUTHENTICATED_PRINCIPAL;
@@ -7886,7 +7880,7 @@ async function startServer() {
     });
   });
 
-  app.post('/api/autonomous/tick', requireOperatorAuth, standardWriteRateLimit, requirePremiumSubscription('AGENT_OVERRIDE'), async (_req, res) => {
+  app.post('/api/autonomous/tick', requireOperatorAuth, requireMasterControlOwner, standardWriteRateLimit, requirePremiumSubscription('AGENT_OVERRIDE'), async (_req, res) => {
     if (!enforceMaintenanceOrderGate(res, { kind: 'NEW_ENTRY', source: 'AUTONOMOUS' })) return;
     if (!appLiveEnabled) {
       return res.status(409).json({
@@ -8157,6 +8151,35 @@ async function startServer() {
     });
   });
 
+  // Owner-only short-interval spot research. Never feeds execution or published signals.
+  app.get('/api/research/scalp-watch', requireOperatorAuth, requireMasterControlOwner, createRateLimiter('scalp_watch', 12, 60_000), async (req,res) => {
+    res.setHeader('Cache-Control','no-store');
+    const symbol=req.query.symbol, interval=req.query.interval;
+    if(typeof symbol!=='string'||!['BTCUSDT','ETHUSDT','SOLUSDT','BNBUSDT','XRPUSDT'].includes(symbol)||typeof interval!=='string'||!WATCH_INTERVALS.includes(interval as ScalpInterval)){
+      return res.status(400).json({ok:false,code:'INVALID_SCOPE',executionAllowed:false,publicationAllowed:false});
+    }
+    const tf=interval as ScalpInterval;
+    const now=Date.now();
+    const controller=new AbortController();
+    const timer=setTimeout(()=>controller.abort(),4500);
+    const urls=[
+      ['BINANCE',`https://api.binance.com/api/v3/klines?symbol=${symbol}&interval=${tf}&limit=30`],
+      ['BYBIT',`https://api.bybit.com/v5/market/kline?category=spot&symbol=${symbol}&interval=${bybitWatchInterval(tf)}&limit=30`],
+    ] as const;
+    try{
+      const observations=await Promise.all(urls.map(async ([venue,url])=>{
+        try{
+          const response=await fetch(url,{signal:controller.signal,redirect:'error',headers:{Accept:'application/json'}});
+          if(!response.ok)return null;
+          const data=await response.json();
+          const raw=venue==='BINANCE'?data:data?.retCode===0&&data?.result?.symbol===symbol&&data?.result?.category==='spot'?data.result.list:null;
+          return inspectScalpCandles(venue,tf,raw,now);
+        }catch{return null;}
+      }));
+      return res.json({ok:true,symbol,checkedAtMs:now,source:'CLOSED_PUBLIC_SPOT_CANDLES',...combineScalpObservations(tf,observations[0],observations[1])});
+    }finally{clearTimeout(timer);}
+  });
+
   // Staging-only read-only exchange volume scanner, owner/operator authenticated.
   // No AI-generated price data, fake whale flows, or automatic orders.
   app.get('/api/research/early-volume/:symbol', requireOperatorAuth, standardWriteRateLimit, async (req, res) => {
@@ -8205,6 +8228,28 @@ async function startServer() {
     } finally {
       clearTimeout(timeout);
     }
+  });
+
+  // Optional continuous public spot observations, isolated from all order routes.
+  const publicResearchStreams = [new PublicSpotResearchStream('BYBIT_WS'), new PublicSpotResearchStream('OKX_WS')];
+  const researchStreamsEnabled = process.env.FORGE_PUBLIC_SPOT_STREAM_ENABLED === 'true';
+  app.get('/api/market/public-spot/stream-status', requireOperatorAuth, requireMasterControlOwner, (_req,res) => {
+    res.setHeader('Cache-Control','no-store');
+    return res.json({ok:true,enabled:researchStreamsEnabled,executionAllowed:false,providers:researchStreamsEnabled?publicResearchStreams.map(stream=>stream.snapshot()):[]});
+  });
+
+  // Owner-only, bounded public market connectivity check. No account or order routing.
+  app.post('/api/market/public-spot/probe', requireOperatorAuth, requireMasterControlOwner, createRateLimiter('public_spot_probe', 6, 60_000), async (req, res) => {
+    if (process.env.FORGE_PUBLIC_SPOT_PROBE_ENABLED !== 'true') {
+      return res.status(503).json({ok:false,code:'PROBE_DISABLED',executionAllowed:false});
+    }
+    const provider = req.body?.provider;
+    const symbol = req.body?.symbol;
+    if ((provider !== 'BYBIT_WS' && provider !== 'OKX_WS') || typeof symbol !== 'string' || !/^[A-Z0-9]{2,15}USDT$/.test(symbol)) {
+      return res.status(400).json({ok:false,code:'INVALID_PROBE_REQUEST',executionAllowed:false});
+    }
+    const result = await probePublicSpotFeed(provider,symbol);
+    return res.status(result.ok ? 200 : 503).json(result);
   });
 
   // --- CoinGecko Secure Reference Provider & Smart Market Data Router Endpoints ---
@@ -8438,7 +8483,7 @@ async function startServer() {
     });
   });
 
-  app.post('/api/alerts/email', requireOperatorAuth, standardWriteRateLimit, async (req, res) => {
+  app.post('/api/alerts/email', requireOperatorAuth, requireMasterControlOwner, standardWriteRateLimit, async (req, res) => {
     const {
       type,
       symbol,
@@ -8586,7 +8631,8 @@ async function startServer() {
     });
   });
 
-  app.get('/api/digest/status', (_req, res) => {
+  app.get('/api/digest/status', requireOperatorAuth, requireMasterControlOwner, (_req, res) => {
+    res.setHeader('Cache-Control','no-store');
     const decision = evaluateDigestSchedule(signalDigestState, Date.now(), false);
     res.json({
       ok: true,
@@ -8605,13 +8651,14 @@ async function startServer() {
     });
   });
 
-  app.post('/api/digest/dispatch', requireOperatorAuth, standardWriteRateLimit, async (req, res) => {
+  app.post('/api/digest/dispatch', requireOperatorAuth, requireMasterControlOwner, standardWriteRateLimit, async (req, res) => {
     const force = req.body?.force !== false;
     const outcome = await dispatchThreeHourSignalDigest(force);
     res.json({ ok: true, ...outcome });
   });
 
-  app.get('/api/alerts/history', (_req, res) => {
+  app.get('/api/alerts/history', requireOperatorAuth, requireMasterControlOwner, (_req, res) => {
+    res.setHeader('Cache-Control','no-store');
     res.json({
       ownerEmail: OWNER_EMAIL ? maskEmailAddress(OWNER_EMAIL) : 'Not configured',
       whatsappUrl: WHATSAPP_URL || null,
@@ -8645,32 +8692,22 @@ async function startServer() {
     res.json({
       channelName: 'Signal Forge',
       channelHandle: tgCfg.publicChannelHandle || '@SignalForge',
-      channelChatId: getPublicChannelChatId() || 'Unconfigured',
       botConfigured: Boolean(tgCfg.botToken),
       botHealthState: healthOverview.telegram.state,
       botAuthVerified:
         healthOverview.telegram.state === 'AUTHENTICATED' ||
         healthOverview.telegram.state === 'DELIVERY_ACCEPTED',
-      notificationHealth: healthOverview,
-      posts: telegramChannelFeed,
-      structuredSignals: publicSignalStreamLog,
+      posts: telegramChannelFeed.filter((post) => post.direction !== 'SUMMARY'),
+      structuredSignals: publicSignalStreamLog.filter((signal) => signal.direction !== 'SUMMARY').map(({id,stream,channelName,symbol,direction,entryPrice,exitPrice,stopLoss,confidence,riskRewardRatio,timeframe,timestamp}) => ({id,stream,channelName,symbol,direction,entryPrice,exitPrice,stopLoss,confidence,riskRewardRatio,timeframe,timestamp})),
     });
   });
 
-  app.get('/api/telegram/streams/status', async (req, res) => {
-    const status = buildTelegramDualStreamStatus();
-    const isOwner = await isRequestAuthenticatedOwnerOrOperator(req);
-    if (!isOwner) {
-      return res.json({
-        ...status,
-        botAuthError: null,
-        configAdvisories: [],
-      });
-    }
-    return res.json(status);
+  app.get('/api/telegram/streams/status', requireOperatorAuth, requireMasterControlOwner, (_req, res) => {
+    res.setHeader('Cache-Control','no-store');
+    return res.json(buildTelegramDualStreamStatus());
   });
 
-  app.post('/api/telegram/signal', requireOperatorAuth, standardWriteRateLimit, async (req, res) => {
+  app.post('/api/telegram/signal', requireOperatorAuth, requireMasterControlOwner, standardWriteRateLimit, async (req, res) => {
     const {
       symbol,
       direction,
@@ -8912,7 +8949,7 @@ async function startServer() {
   });
 
   // Step 3 + Permanent Secrets Repair: Owner-Only Notification Health, Persistent SQLite Delivery Ledger & Single-Transport Policy
-  app.get('/api/notifications/health', requireOperatorAuth, (_req, res) => {
+  app.get('/api/notifications/health', requireOperatorAuth, requireMasterControlOwner, (_req, res) => {
     res.setHeader('Cache-Control', 'no-store');
     return res.json({
       ok: true,
@@ -8920,9 +8957,13 @@ async function startServer() {
     });
   });
 
-  app.get('/api/notifications/ledger', requireOperatorAuth, (req, res) => {
+  app.get('/api/notifications/ledger', requireOperatorAuth, requireMasterControlOwner, (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
-    const limit = Math.max(1, Math.min(100, Number(req.query.limit || 40)));
+    const requestedLimit = req.query.limit === undefined ? 40 : Number(req.query.limit);
+    if (!Number.isSafeInteger(requestedLimit) || requestedLimit < 1 || requestedLimit > 100) {
+      return res.status(400).json({ok:false,code:'INVALID_NOTIFICATION_LEDGER_LIMIT'});
+    }
+    const limit = requestedLimit;
     return res.json({
       ok: true,
       counters: notificationLedger.getCounters(),
@@ -8934,6 +8975,7 @@ async function startServer() {
   app.get(
     '/api/admin/config-health',
     requireOperatorAuth,
+    requireMasterControlOwner,
     requireRbacPermission('DEBUG_ENDPOINTS_ACCESS'),
     (_req, res) => {
       res.setHeader('Content-Type', 'application/json; charset=utf-8');
@@ -8959,6 +9001,7 @@ async function startServer() {
   app.post(
     '/api/notifications/telegram/verify',
     requireOperatorAuth,
+    requireMasterControlOwner,
     standardWriteRateLimit,
     async (_req, res) => {
       const verification = await notificationDispatcher.verifyTelegramBotAuth(true);
@@ -8973,6 +9016,7 @@ async function startServer() {
   app.post(
     '/api/notifications/policy',
     requireOperatorAuth,
+    requireMasterControlOwner,
     standardWriteRateLimit,
     (req, res) => {
       const body = req.body || {};
@@ -8996,6 +9040,7 @@ async function startServer() {
   app.post(
     '/api/notifications/retry',
     requireOperatorAuth,
+    requireMasterControlOwner,
     standardWriteRateLimit,
     async (_req, res) => {
       const outcome = await notificationDispatcher.flushDueRetries(Date.now(), 10);
@@ -9008,11 +9053,12 @@ async function startServer() {
   );
 
   // Backend Offloaded Event Pipeline: Entry-Zone Gated Signals, Auto-Executed Order Logs, Pre-Pump Support Monitor & Telegram Stabilizer
-  app.get('/api/pipeline/dashboard-snapshot', (_req, res) => {
-    return res.json(buildBackendExecutionPipelineSnapshot());
+  app.get('/api/pipeline/dashboard-snapshot', requireOperatorAuth, requireMasterControlOwner, (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    return res.json({...buildBackendExecutionPipelineSnapshot(), provenance:'SHARED_UNVERIFIED_PIPELINE', personalLedger:false, settlementVerified:false});
   });
 
-  app.post('/api/pipeline/entry-zone/execute', requireOperatorAuth, standardWriteRateLimit, async (req, res) => {
+  app.post('/api/pipeline/entry-zone/execute', requireOperatorAuth, requireMasterControlOwner, standardWriteRateLimit, async (req, res) => {
     if (!enforceMaintenanceOrderGate(res, { kind: 'NEW_ENTRY', source: 'AI_SIGNAL' })) return;
     const body = req.body || {};
     const signalId = String(body.signalId || '').trim();
@@ -9070,7 +9116,7 @@ async function startServer() {
     });
   });
 
-  app.post('/api/pipeline/pre-pump/execute-support', requireOperatorAuth, standardWriteRateLimit, async (req, res) => {
+  app.post('/api/pipeline/pre-pump/execute-support', requireOperatorAuth, requireMasterControlOwner, standardWriteRateLimit, async (req, res) => {
     if (!enforceMaintenanceOrderGate(res, { kind: 'NEW_ENTRY', source: 'AI_SIGNAL' })) return;
     const body = req.body || {};
     const symbol = String(body.symbol || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
@@ -9133,7 +9179,7 @@ async function startServer() {
     });
   });
 
-  app.post('/api/pipeline/telegram-queue/retry', requireOperatorAuth, standardWriteRateLimit, async (_req, res) => {
+  app.post('/api/pipeline/telegram-queue/retry', requireOperatorAuth, requireMasterControlOwner, standardWriteRateLimit, async (_req, res) => {
     const retriedCount = await flushTelegramStabilizerQueue();
     return res.json({
       ok: true,
@@ -9680,7 +9726,7 @@ async function startServer() {
     }
   });
 
-  app.post('/api/telegram/audit/dispatch', requireOperatorAuth, standardWriteRateLimit, async (req, res) => {
+  app.post('/api/telegram/audit/dispatch', requireOperatorAuth, requireMasterControlOwner, standardWriteRateLimit, async (req, res) => {
     const kindRaw = String(req.body?.kind || 'CONTINUOUS_AUDIT').toUpperCase();
     const kind: SystemAuditLogEntry['kind'] =
       kindRaw === 'DAILY_DIGEST' ? 'DAILY_DIGEST' : 'CONTINUOUS_AUDIT';
@@ -9692,7 +9738,7 @@ async function startServer() {
     });
   });
 
-  app.post('/api/telegram/audit/schedule', requireOperatorAuth, standardWriteRateLimit, (req, res) => {
+  app.post('/api/telegram/audit/schedule', requireOperatorAuth, requireMasterControlOwner, standardWriteRateLimit, (req, res) => {
     const { dailyAutoDeliveryEnabled, dailyScheduledUtcHour, developerChatId } = req.body || {};
     if (typeof dailyAutoDeliveryEnabled === 'boolean') {
       dailyAuditAutoDeliveryEnabled = dailyAutoDeliveryEnabled;
@@ -9733,7 +9779,7 @@ async function startServer() {
     });
   });
 
-  app.post('/api/telegram/webhook/register', requireOperatorAuth, standardWriteRateLimit, async (req, res) => {
+  app.post('/api/telegram/webhook/register', requireOperatorAuth, requireMasterControlOwner, standardWriteRateLimit, async (req, res) => {
     const explicitUrl = typeof req.body?.webhookUrl === 'string' ? req.body.webhookUrl : undefined;
     const outcome = await registerTelegramWebhook(explicitUrl);
     return res.status(outcome.ok ? 200 : 400).json({
@@ -9742,7 +9788,8 @@ async function startServer() {
     });
   });
 
-  app.get('/api/telegram/webhook/info', async (_req, res) => {
+  app.get('/api/telegram/webhook/info', requireOperatorAuth, requireMasterControlOwner, async (_req, res) => {
+    res.setHeader('Cache-Control','no-store');
     const token = getTelegramBotToken();
     if (!token) {
       return res.json({
@@ -9791,96 +9838,73 @@ async function startServer() {
     }
   });
 
-  // Inbound Telegram Bot Webhook Receiver (Secret-token verified or authenticated operator test)
+  // Owner-only parser drill: no delivery, destination changes, or real event logging.
+  app.post('/api/telegram/webhook/drill', requireOperatorAuth, requireMasterControlOwner, standardWriteRateLimit, (req,res)=>{
+    const parsed=parseTelegramWebhookUpdate(req.body);
+    if(!parsed.valid)return res.status(400).json({ok:false,error:'Malformed Telegram update.'});
+    return res.json({ok:true,simulated:true,deliveryAttempted:false,event:{updateId:parsed.updateId,actionTaken:'Parser drill only; no message sent or chat bound.'}});
+  });
+
+  // Real Telegram webhook: provider secret authenticates transport, not the sender's authority.
+  let telegramWebhookReplay: TelegramWebhookReplayStore | null = null;
   app.post('/api/telegram/webhook', standardWriteRateLimit, async (req, res) => {
     const expectedSecret = getTelegramWebhookSecret();
     const providedSecret = String(req.headers['x-telegram-bot-api-secret-token'] || '');
-    const isOperatorSimulated =
-      hasConfiguredOperatorToken(req) ||
-      verifyOperatorSessionToken(req.headers['x-signal-session']);
-
-    if (!isOperatorSimulated) {
-      if (!expectedSecret) {
-        return res.status(401).json({
-          ok: false,
-          code: 'WEBHOOK_SECRET_NOT_CONFIGURED',
-          error:
-            'Inbound Telegram webhook is locked fail-closed until TELEGRAM_WEBHOOK_SECRET is configured.',
-        });
-      }
-      if (!timingSafeEqualStr(providedSecret, expectedSecret)) {
-        return res.status(401).json({
-          ok: false,
-          code: 'INVALID_WEBHOOK_SECRET',
-          error: 'Invalid X-Telegram-Bot-Api-Secret-Token header.',
-        });
-      }
-    }
-
+    if (!expectedSecret) return res.status(401).json({ok:false,code:'WEBHOOK_SECRET_NOT_CONFIGURED'});
+    if (!timingSafeEqualStr(providedSecret,expectedSecret)) return res.status(401).json({ok:false,code:'INVALID_WEBHOOK_SECRET'});
     const parsed = parseTelegramWebhookUpdate(req.body);
-    if (!parsed.valid) {
-      return res.status(400).json({ ok: false, error: 'Malformed Telegram webhook update payload.' });
+    if (!parsed.valid || !Number.isSafeInteger(parsed.updateId) || parsed.updateId<=0) return res.status(400).json({ok:false,error:'Malformed Telegram webhook update.'});
+    if(!isConfiguredDeveloperChat(parsed.chatId,parsed.chatType,getDeveloperPrivateChatId(),getPublicChannelChatId()))return res.json({ok:true});
+    // Claim after authentication and owner-chat authorization, before any side effect.
+    // No in-memory fallback: an unavailable persistent store must not dispatch an audit.
+    try {
+      const botId = telegramReplayBotId(getTelegramBotToken());
+      if (!botId) return res.status(503).json({ok:false,code:'TELEGRAM_REPLAY_UNAVAILABLE'});
+      telegramWebhookReplay ??= new TelegramWebhookReplayStore(path.resolve(__dirname, '.data', 'telegram-webhook-replay.sqlite'));
+      if (!telegramWebhookReplay.claimOnce(botId, parsed.updateId)) return res.json({ok:true});
+    } catch {
+      return res.status(503).json({ok:false,code:'TELEGRAM_REPLAY_UNAVAILABLE'});
     }
-
     telegramWebhookTotalInbound += 1;
     telegramWebhookLastInboundAt = new Date().toISOString();
-
-    let actionTaken = 'Update acknowledged';
-    if (parsed.chatType === 'private' && parsed.chatId) {
-      if (parsed.command === '/start' || parsed.command === '/bind_dev') {
-        if (parsed.chatId !== getPublicChannelChatId()) {
-          boundDeveloperChatId = parsed.chatId;
-          autoBoundDeveloperViaWebhook = true;
-          actionTaken = 'Bound developer private audit stream & replied with live telemetry';
-          await dispatchDeveloperSystemAudit('WEBHOOK_COMMAND', parsed.chatId);
-        }
-      } else if (parsed.command === '/audit' || parsed.command === '/status' || parsed.command === '/health') {
-        if (!boundDeveloperChatId && parsed.chatId !== getPublicChannelChatId()) {
-          boundDeveloperChatId = parsed.chatId;
-          autoBoundDeveloperViaWebhook = true;
-        }
-        actionTaken = `Dispatched live developer system audit for ${parsed.command}`;
-        await dispatchDeveloperSystemAudit('WEBHOOK_COMMAND', parsed.chatId);
-      } else if (parsed.command === '/daily') {
-        actionTaken = 'Dispatched on-demand daily system audit report';
-        await dispatchDeveloperSystemAudit('DAILY_DIGEST', parsed.chatId);
-      } else if (parsed.command === '/signals') {
-        const latest = publicSignalStreamLog.slice(0, 3);
-        const replyText =
-          latest.length > 0
-            ? latest.map((s) => s.formattedMessage).join('\n\n---\n\n')
-            : '[SIGNAL FORGE] No public trade signals dispatched yet in current session.';
-        await sendTelegramRawMessage({ chatId: parsed.chatId, text: replyText });
-        actionTaken = `Replied with ${latest.length} recent Signal Forge trade alerts`;
-      }
+    let actionTaken='Authorized developer update acknowledged';
+    if(parsed.command==='/audit'||parsed.command==='/status'||parsed.command==='/health'||parsed.command==='/start'){
+      actionTaken='Developer audit requested';
+      await dispatchDeveloperSystemAudit('WEBHOOK_COMMAND');
+    }else if(parsed.command==='/daily'){
+      actionTaken='Daily developer audit requested';
+      await dispatchDeveloperSystemAudit('DAILY_DIGEST');
+    }else if(parsed.command==='/bind_dev'){
+      actionTaken='Chat binding unchanged; use owner settings.';
     }
-
-    const inboundRecord: TelegramWebhookInboundEvent = {
-      id: `wh_${parsed.updateId || Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
-      updateId: parsed.updateId,
-      chatId: parsed.chatId ? maskChatId(parsed.chatId) : 'unknown',
-      chatType: parsed.chatType,
-      senderLabel: parsed.senderLabel,
-      command: parsed.command,
-      textPreview: parsed.text.slice(0, 120) || '(no text)',
-      actionTaken,
-      timestamp: telegramWebhookLastInboundAt,
+    const inboundRecord:TelegramWebhookInboundEvent={
+      id:'wh_'+parsed.updateId,updateId:parsed.updateId,chatId:maskChatId(parsed.chatId!),
+      chatType:parsed.chatType,senderLabel:'Configured developer',command:parsed.command,
+      textPreview:parsed.command??'(no command)',actionTaken,timestamp:telegramWebhookLastInboundAt,
     };
     recentWebhookEventsLog.unshift(inboundRecord);
-    if (recentWebhookEventsLog.length > 25) recentWebhookEventsLog.length = 25;
-
-    return res.json({
-      ok: true,
-      event: inboundRecord,
-      status: buildTelegramDualStreamStatus(),
-    });
+    if(recentWebhookEventsLog.length>25)recentWebhookEventsLog.length=25;
+    return res.json({ok:true});
   });
 
   // Autonomous Backend Monitoring Agent Health & Sub-Second SSE Heartbeat Stream (Spot Priority)
+  // Public market health never exposes raw provider errors, URLs or recovery diagnostics.
+  const publicMonitorSnapshot = (): BackendHealthSnapshot => ({
+    status: monitorState.status, heartbeatSeq: monitorState.heartbeatSeq,
+    uptimeSec: monitorState.uptimeSec, eventLoopLagMs: monitorState.eventLoopLagMs,
+    wsChannelStatus: monitorState.wsChannelStatus, spotFeedStatus: monitorState.spotFeedStatus,
+    futuresFeedStatus: monitorState.futuresFeedStatus, cmcStatus: monitorState.cmcStatus,
+    anomaliesIsolatedCount: monitorState.anomaliesIsolatedCount, staleFeedCount: monitorState.staleFeedCount,
+    autoHealCount: monitorState.autoHealCount, selfHealLatencyMs: monitorState.selfHealLatencyMs,
+    lastHealAction: 'Detailed recovery diagnostics are private.',
+    lastHeartbeatAt: monitorState.lastHeartbeatAt, backendWsConnected: monitorState.backendWsConnected,
+    wsLastFrameAgeMs: monitorState.wsLastFrameAgeMs,
+  });
   app.get('/api/monitor/health', (_req, res) => {
+    res.setHeader('Cache-Control','no-store');
     res.json({
       ok: true,
-      monitor: monitorState,
+      monitor: publicMonitorSnapshot(),
       syncEpoch: serverSyncEpoch,
       spotSource: spotFeedSource,
       futuresSource: futuresFeedSource,
@@ -9895,7 +9919,7 @@ async function startServer() {
       return res.status(503).json({ ok:false, error:'Monitor stream capacity reached, retry shortly.' });
     }
     res.setHeader('Content-Type', 'text/event-stream');
-    res.setHeader('Cache-Control', 'no-cache');
+    res.setHeader('Cache-Control', 'no-store');
     res.setHeader('Connection', 'keep-alive');
     res.flushHeaders?.();
 
@@ -9925,7 +9949,7 @@ async function startServer() {
           cleanupStream();
           return;
         }
-        if (!res.write(`event: heartbeat\ndata: ${JSON.stringify(monitorState)}\n\n`)) {
+        if (!res.write(`event: heartbeat\ndata: ${JSON.stringify(publicMonitorSnapshot())}\n\n`)) {
           cleanupStream();
         }
       } catch {
@@ -9952,6 +9976,10 @@ async function startServer() {
       }
     };
 
+    // Register disconnect handlers before the first write, including early backpressure.
+    res.once('close', cleanupStream);
+    res.once('error', cleanupStream);
+    req.once('aborted', cleanupStream);
     sseTickListeners.add(writeSpotTicks);
     if (systemControls.liveFeedModulesEnabled) {
       writeHeartbeat();
@@ -9971,9 +9999,7 @@ async function startServer() {
       }
     }
 
-    streamTimer = setInterval(writeHeartbeat, SUBSECOND_HEARTBEAT_INTERVAL_MS);
-    req.on('close', cleanupStream);
-    res.on('error', cleanupStream);
+    if (!closed) streamTimer = setInterval(writeHeartbeat, SUBSECOND_HEARTBEAT_INTERVAL_MS);
   });
 
   // Offloaded Backend Market Intelligence, Fundamental Criteria & Whale Netflow Evaluation
@@ -10023,7 +10049,8 @@ async function startServer() {
   });
 
   // Automated Daily, Weekly & Monthly Structured Reports + Email/Telegram Dispatch
-  app.get('/api/reports/auto', (_req, res) => {
+  app.get('/api/reports/auto', requireOperatorAuth, requireMasterControlOwner, (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
     const reports = (['DAILY', 'WEEKLY', 'MONTHLY'] as const).map((period) => {
       const fresh = buildStructuredReport(period);
       structuredReportsCache[period] = fresh;
@@ -10036,7 +10063,7 @@ async function startServer() {
     });
   });
 
-  app.post('/api/reports/performance', requireOperatorAuth, standardWriteRateLimit, async (req, res) => {
+  app.post('/api/reports/performance', requireOperatorAuth, requireMasterControlOwner, standardWriteRateLimit, async (req, res) => {
     const rawPeriod = String(req.body?.period || 'DAILY').toUpperCase();
     const period: 'DAILY' | 'WEEKLY' | 'MONTHLY' =
       rawPeriod === 'WEEKLY' ? 'WEEKLY' : rawPeriod === 'MONTHLY' ? 'MONTHLY' : 'DAILY';
@@ -10761,7 +10788,7 @@ async function startServer() {
     });
   });
 
-  app.post('/api/step2/approve-execute', requireOperatorAuth, standardWriteRateLimit, (req, res) => {
+  app.post('/api/step2/approve-execute', requireOperatorAuth, requireMasterControlOwner, standardWriteRateLimit, (req, res) => {
     if (!enforceMaintenanceOrderGate(res, { kind: 'NEW_ENTRY', source: 'MANUAL' })) return;
     const body = req.body || {};
     const signalId = String(body.signalId || '').trim();
@@ -11105,9 +11132,9 @@ async function startServer() {
         let payloadCode: string | null = null;
         let payloadMsg: string | null = null;
         try {
-          const json = (await response.json()) as { code?: string; msg?: string };
-          payloadCode = json.code ?? null;
-          payloadMsg = json.msg ?? null;
+          const json = await response.json();
+          payloadCode = validateDemoAccountResponse('OKX_DEMO',json) ? '0' : null;
+          payloadMsg = typeof json?.msg === 'string' ? json.msg : null;
         } catch {
           // non-json error body
         }
@@ -11179,7 +11206,7 @@ async function startServer() {
       let hasAccountType = false;
       try {
         const json = (await response.json()) as { accountType?: string; msg?: string; code?: number };
-        hasAccountType = typeof json.accountType === 'string';
+        hasAccountType = validateDemoAccountResponse('BINANCE_TESTNET',json);
         if (!response.ok) {
           errMsg = json.msg || `Binance Testnet error code ${json.code ?? response.status}`;
         }
@@ -11315,15 +11342,11 @@ async function startServer() {
   app.post(
     '/api/step3/verify-exchange-demo',
     requireOperatorAuth,
+    requireMasterControlOwner,
     standardWriteRateLimit,
     async (req, res) => {
-      const requested = String(req.body?.venue || 'ALL').toUpperCase();
-      const venues: ExchangeDemoVenue[] =
-        requested === 'OKX_DEMO'
-          ? ['OKX_DEMO']
-          : requested === 'BINANCE_TESTNET'
-          ? ['BINANCE_TESTNET']
-          : ['OKX_DEMO', 'BINANCE_TESTNET'];
+      const venues = parseDemoProbeVenue(req.body?.venue);
+      if (!venues) return res.status(400).json({ok:false,code:'INVALID_DEMO_VENUE',executionAllowed:false});
 
       const results: ExchangeDemoProbeResult[] = [];
       for (const venue of venues) {
@@ -11333,6 +11356,8 @@ async function startServer() {
       return res.json({
         ok: true,
         liveTradingLocked: true,
+        executionAllowed: false,
+        userAccountEnrollmentVerified: false,
         results,
       });
     }
@@ -11546,7 +11571,8 @@ async function startServer() {
   }
 
   // --- PHASE A: COMMAND HUB NOTIFICATION SETTINGS & FLOOD TELEMETRY ---
-  app.get('/api/notifications/settings', requireOperatorAuth, (_req, res) => {
+  app.get('/api/notifications/settings', requireOperatorAuth, requireMasterControlOwner, (_req, res) => {
+    res.setHeader('Cache-Control','no-store');
     return res.json({
       ok: true,
       workerId: SERVER_WORKER_ID,
@@ -11555,7 +11581,7 @@ async function startServer() {
     });
   });
 
-  app.post('/api/notifications/settings', requireOperatorAuth, standardWriteRateLimit, (req, res) => {
+  app.post('/api/notifications/settings', requireOperatorAuth, requireMasterControlOwner, standardWriteRateLimit, (req, res) => {
     const body = req.body || {};
     const updated = telegramGovernor.updateSettings({
       criticalAlertsEnabled:
@@ -11577,7 +11603,7 @@ async function startServer() {
     });
   });
 
-  app.post('/api/notifications/manual-digest', requireOperatorAuth, standardWriteRateLimit, async (_req, res) => {
+  app.post('/api/notifications/manual-digest', requireOperatorAuth, requireMasterControlOwner, standardWriteRateLimit, async (_req, res) => {
     const entry = await dispatchDeveloperSystemAudit('DAILY_DIGEST', undefined, {
       overrideCategory: 'MANUAL_COMMAND',
       eventKey: `manual_digest_${Date.now()}`,
@@ -12332,6 +12358,43 @@ async function startServer() {
     });
   }
 
+  // Read-only staging account inventory and selection preflight. No credentials or execution mutation.
+  let scopedDemoRegistry: ScopedDemoAccountRegistry | null = null;
+  async function scopedAccountPrincipal(req: express.Request) {
+    const token = extractFirebaseIdTokenFromRequest(req);
+    const verified = token ? await verifyFirebaseIdToken(token) : null;
+    return verified?.emailVerified === true && typeof verified.uid === 'string' && verified.uid.trim() ? verified.uid : null;
+  }
+  function getScopedDemoRegistry() {
+    scopedDemoRegistry ??= new ScopedDemoAccountRegistry(path.resolve(process.cwd(), '.data', 'scoped-demo-accounts.sqlite'));
+    return scopedDemoRegistry;
+  }
+  app.get('/api/exchanges/accounts', async (req, res) => {
+    res.setHeader('Cache-Control','no-store');
+    if (process.env.FORGE_SCOPED_ACCOUNT_PREFLIGHT_ENABLED !== 'true') return res.status(503).json({ok:false,code:'ACCOUNT_PREFLIGHT_DISABLED'});
+    const uid = await scopedAccountPrincipal(req);
+    if (!uid) return res.status(401).json({ok:false,code:'VERIFIED_ACCOUNT_REQUIRED'});
+    try {
+      const accounts = getScopedDemoRegistry().listForOwner(uid).map(a=>({id:a.id,exchange:a.exchange,environment:a.environment,sandboxVerified:a.sandboxVerified}));
+      return res.json({ok:true,accounts,executionAllowed:false});
+    } catch { return res.status(503).json({ok:false,code:'ACCOUNT_REGISTRY_UNAVAILABLE'}); }
+  });
+  app.post('/api/exchanges/accounts/preflight', createRateLimiter('scoped_account_preflight', 30, 60_000), async (req,res) => {
+    res.setHeader('Cache-Control','no-store');
+    if (process.env.FORGE_SCOPED_ACCOUNT_PREFLIGHT_ENABLED !== 'true') return res.status(503).json({ok:false,code:'ACCOUNT_PREFLIGHT_DISABLED',executionAllowed:false});
+    const uid = await scopedAccountPrincipal(req);
+    if (!uid) return res.status(401).json({ok:false,code:'VERIFIED_ACCOUNT_REQUIRED',executionAllowed:false});
+    const {mode,exchange,accountId} = req.body ?? {};
+    if ((mode!=='PAPER' && mode!=='DEMO' && mode!=='LIVE') ||
+        (exchange!==null && !['BINANCE','BYBIT','OKX','KRAKEN'].includes(exchange)) ||
+        (accountId!==null && typeof accountId!=='string')) return res.status(400).json({ok:false,code:'INVALID_SELECTION',executionAllowed:false});
+    try {
+      const rows = mode==='DEMO' ? getScopedDemoRegistry().listForOwner(uid) : [];
+      const selection = preflightAccountSelection(uid,mode,exchange,accountId,rows);
+      return res.status(selection.ok ? 200 : 403).json({...selection,executionAllowed:false,selectionApplied:false});
+    } catch { return res.status(503).json({ok:false,code:'ACCOUNT_REGISTRY_UNAVAILABLE',executionAllowed:false}); }
+  });
+
   app.get('/api/exchanges/control-center', (_req, res) => {
     const otpReadiness = evaluateOtpProviderReadiness({
       resendApiKey: process.env.RESEND_API_KEY,
@@ -12343,12 +12406,16 @@ async function startServer() {
       ok: true,
       globalExecutionMode: executionMode,
       exchanges,
-      otpProvider: otpReadiness,
+      otpProvider: {
+        ...otpReadiness,
+        senderAddress: maskSenderAddress(otpReadiness.senderAddress),
+        advisory: otpReadiness.advisory.replace(otpReadiness.senderAddress, maskSenderAddress(otpReadiness.senderAddress)),
+      },
       subsystems: PLATFORM_SUBSYSTEM_REGISTRY,
     });
   });
 
-  app.post('/api/exchanges/risk-config', requireOperatorAuth, standardWriteRateLimit, (req, res) => {
+  app.post('/api/exchanges/risk-config', requireOperatorAuth, requireMasterControlOwner, standardWriteRateLimit, (req, res) => {
     const exchangeId = String(req.body?.exchangeId || '').toUpperCase() as SupportedExchangeId;
     if (!['BINANCE', 'BYBIT', 'OKX', 'KRAKEN'].includes(exchangeId)) {
       return res.status(400).json({
@@ -12400,7 +12467,12 @@ async function startServer() {
   });
 
   // Interactive Live Switch 6-Digit Email OTP Challenge Endpoint
-  app.post('/api/security/live-otp/request', requireOperatorAuth, otpRequestRateLimit, requirePremiumSubscription('EXECUTION'), async (_req, res) => {
+  app.post('/api/security/live-otp/request', requireOperatorAuth, otpRequestRateLimit, requirePremiumSubscription('EXECUTION'), requireMasterControlOwner, async (req, res) => {
+    const principal = (req as express.Request & { subscriberPrincipal?: SubscriptionPrincipal }).subscriberPrincipal;
+    if (!principal || principal.authenticated !== true || typeof principal.uid !== 'string' || !principal.uid.trim()) {
+      return res.status(403).json({ok:false,code:'OTP_PRINCIPAL_REQUIRED'});
+    }
+    const ownerUid = principal.uid;
     const nowMs = Date.now();
     const lastIssuedAt = lastOtpIssuedAtByRecipient.get(OWNER_EMAIL) ?? null;
     const cooldown = checkResendCooldown({
@@ -12470,6 +12542,7 @@ async function startServer() {
     if (shouldApplyOtpResendCooldown(diagnosis.emailSent)) {
       liveOtpChallenges.set(challengeId, {
         id: challengeId,
+        ownerUid,
         codeHash,
         recipient: OWNER_EMAIL,
         createdAt: nowMs,
@@ -12478,7 +12551,7 @@ async function startServer() {
         used: false,
         attempts: 0,
         deliveryStatus: diagnosis.deliveryStatus,
-        providerError: emailRecord.providerError ?? null,
+        providerError: null,
       });
       lastOtpIssuedAtByRecipient.set(OWNER_EMAIL, nowMs);
       recordOtpAuditEntry(
@@ -12531,7 +12604,8 @@ async function startServer() {
   });
 
   // Testnet Sandbox & Security-Gated Live Execution Endpoints (Spot Priority + Optional Futures)
-  app.get('/api/execution/state', (_req, res) => {
+  app.get('/api/execution/state', requireOperatorAuth, requireMasterControlOwner, (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
     const liveConfigured = Boolean(
       process.env.BINANCE_LIVE_API_KEY && process.env.BINANCE_LIVE_SECRET
     );
@@ -12555,10 +12629,13 @@ async function startServer() {
       crossMargin,
       positions: sandboxPositions,
       totalExecutedOrders,
+      personalLedger: false,
+      settlementVerified: false,
+      provenance: 'SHARED_UNVERIFIED_EXECUTION_STATE',
     });
   });
 
-  app.post('/api/execution/mode', requireOperatorAuth, modeSwitchRateLimit, requirePremiumSubscription('EXECUTION'), (req, res) => {
+  app.post('/api/execution/mode', requireOperatorAuth, modeSwitchRateLimit, requirePremiumSubscription('EXECUTION'), requireMasterControlOwner, (req, res) => {
     if (req.body?.mode === 'LIVE' && !realMoneyExecutionAllowed()) {
       return res.status(423).json({ ok: false, code: 'LIVE_TRADING_DISABLED' });
     }
@@ -12573,6 +12650,11 @@ async function startServer() {
       const otpCode = String(req.body?.otpCode || '');
       const safetyChecksCompleted = req.body?.safetyChecksCompleted === true;
       const challenge = liveOtpChallenges.get(challengeId);
+      const principal = (req as express.Request & { subscriberPrincipal?: SubscriptionPrincipal }).subscriberPrincipal;
+      if (!principal || (!hasConfiguredOperatorToken(req) && buildRbacIdentity(principal, extraAdminEmailsFromEnv).role !== 'SUPER_ADMIN') ||
+          !isOtpChallengeBoundToPrincipal(challenge?.ownerUid, principal)) {
+        return res.status(403).json({ok:false,code:'OTP_CHALLENGE_UNAVAILABLE',error:'Request a new challenge from the verified owner account.'});
+      }
 
       const phraseCheck = validateLiveSwitchChallenge({
         securityAnswer,
@@ -12684,7 +12766,7 @@ async function startServer() {
     });
   });
 
-  app.post('/api/execution/order', requireOperatorAuth, standardWriteRateLimit, requirePremiumSubscription('EXECUTION'), (req, res) =>
+  app.post('/api/execution/order', requireOperatorAuth, standardWriteRateLimit, requirePremiumSubscription('EXECUTION'), requireMasterControlOwner, (req, res) =>
     executionMutex.runExclusive(async () => {
     const reqSource =
       req.body?.source === 'VOICE' ||
@@ -13007,7 +13089,7 @@ async function startServer() {
     })
   );
 
-  app.post('/api/execution/close', requireOperatorAuth, standardWriteRateLimit, requirePremiumSubscription('EXECUTION'), (req, res) =>
+  app.post('/api/execution/close', requireOperatorAuth, standardWriteRateLimit, requirePremiumSubscription('EXECUTION'), requireMasterControlOwner, (req, res) =>
     executionMutex.runExclusive(() => {
     if (!systemControls.testnetExecutionEnabled && executionMode === 'TESTNET') {
       return res.status(409).json({
@@ -13055,6 +13137,7 @@ async function startServer() {
 
     crossWalletBalanceUsd = settlement.updatedWalletBalanceUsd;
     pos.status = 'CLOSED_MANUAL';
+    pos.recordedCloseReason = 'MANUAL';
     pos.pnlUsd = settlement.netRealizedPnlUsd;
     pos.pnlPercent = settlement.pnlPercent;
     pos.roePercent = settlement.roePercent;
@@ -13085,7 +13168,7 @@ async function startServer() {
   );
 
   // Settles accrued 8H Cross-Margin funding fees across open USD-M Futures positions
-  app.post('/api/execution/settle-cross', requireOperatorAuth, standardWriteRateLimit, requirePremiumSubscription('EXECUTION'), (_req, res) =>
+  app.post('/api/execution/settle-cross', requireOperatorAuth, standardWriteRateLimit, requirePremiumSubscription('EXECUTION'), requireMasterControlOwner, (_req, res) =>
     executionMutex.runExclusive(() => {
     if (!systemControls.testnetExecutionEnabled && executionMode === 'TESTNET') {
       return res.status(409).json({
@@ -13215,8 +13298,38 @@ async function startServer() {
     return res.status(201).json({ ok: true, record });
   });
 
+  // Forge-native signed research alerts: opt-in, no execution side effects.
+  let researchAlertReplay: ResearchAlertReplayStore | null = null;
+  app.post('/api/research/signed-alert', createRateLimiter('research_alert', 60, 60_000), async (req, res) => {
+    const secretText = process.env.FORGE_RESEARCH_ALERT_SECRET;
+    // Enable only when an explicit server setting and a 32-byte hex secret are configured.
+    if (process.env.FORGE_RESEARCH_ALERT_ENABLED !== 'true' || !secretText || !/^[a-fA-F0-9]{64}$/.test(secretText)) {
+      return res.status(503).json({ok:false,code:'RESEARCH_ALERT_DISABLED',executionAllowed:false});
+    }
+    if (!Buffer.isBuffer(req.body)) return res.status(400).json({ok:false,code:'INVALID',executionAllowed:false});
+    try {
+      const nowMs = Date.now();
+      const result = await verifySignedResearchAlert({
+        rawBody:req.body, timestampMs:req.get('x-forge-timestamp') || '',
+        eventId:req.get('x-forge-event-id') || '', signatureHex:req.get('x-forge-signature') || '',
+      },{
+        secret:Buffer.from(secretText,'hex'), nowMs,
+        claimOnce:async (id, expiresAtMs) => {
+          researchAlertReplay ??= new ResearchAlertReplayStore(path.resolve(process.cwd(), '.data', 'research-alert-replay.sqlite'));
+          return researchAlertReplay.claimOnce(id, expiresAtMs, Date.now());
+        },
+      });
+      if (!result.ok) return res.status(result.reason === 'REPLAY_OR_UNAVAILABLE' ? 409 : 400).json(result);
+      // Receipt only. Do not publish as a verified signal or forward to execution.
+      return res.status(202).json(result);
+    } catch {
+      return res.status(503).json({ok:false,code:'RESEARCH_ALERT_UNAVAILABLE',executionAllowed:false});
+    }
+  });
+
   // TradingView Webhook Integration for Technical Indicator Synchronization
-  app.post('/api/tradingview/webhook', standardWriteRateLimit, (req, res) => {
+  // Legacy unsigned input is restricted to authenticated owner review; not an external ingress.
+  app.post('/api/tradingview/webhook', requireOperatorAuth, requireMasterControlOwner, standardWriteRateLimit, (req, res) => {
     const signal = normalizeTradingViewWebhook((req.body ?? {}) as Record<string, unknown>);
     if (!signal) {
       return res.status(400).json({
@@ -13470,7 +13583,7 @@ async function startServer() {
   };
 
   // Protected AI Provider Credentials & Configuration API (Owner-only; zero plaintext secrets ever returned)
-  app.get('/api/settings/ai-providers', requireOperatorAuth, (_req, res) => {
+  app.get('/api/settings/ai-providers', requireOperatorAuth, requireMasterControlOwner, (_req, res) => {
     res.setHeader('Content-Type', 'application/json; charset=utf-8');
     res.setHeader('Cache-Control', 'no-store');
     return res.json({
@@ -13479,7 +13592,7 @@ async function startServer() {
     });
   });
 
-  app.post('/api/settings/ai-providers/apply', requireOperatorAuth, standardWriteRateLimit, (req, res) => {
+  app.post('/api/settings/ai-providers/apply', requireOperatorAuth, requireMasterControlOwner, standardWriteRateLimit, (req, res) => {
     res.setHeader('Content-Type', 'application/json; charset=utf-8');
     res.setHeader('Cache-Control', 'no-store');
     const body = (req.body ?? {}) as Record<string, unknown>;
@@ -13535,7 +13648,7 @@ async function startServer() {
     });
   });
 
-  app.post('/api/settings/ai-providers/gemini/replace', requireOperatorAuth, standardWriteRateLimit, (req, res) => {
+  app.post('/api/settings/ai-providers/gemini/replace', requireOperatorAuth, requireMasterControlOwner, standardWriteRateLimit, (req, res) => {
     res.setHeader('Content-Type', 'application/json; charset=utf-8');
     res.setHeader('Cache-Control', 'no-store');
     const body = (req.body ?? {}) as Record<string, unknown>;
@@ -13558,7 +13671,7 @@ async function startServer() {
     });
   });
 
-  app.post('/api/settings/ai-providers/gemini/revoke', requireOperatorAuth, standardWriteRateLimit, (_req, res) => {
+  app.post('/api/settings/ai-providers/gemini/revoke', requireOperatorAuth, requireMasterControlOwner, standardWriteRateLimit, (_req, res) => {
     res.setHeader('Content-Type', 'application/json; charset=utf-8');
     res.setHeader('Cache-Control', 'no-store');
     const result = aiProviderVault.revokeGeminiKey();
@@ -13571,7 +13684,7 @@ async function startServer() {
     });
   });
 
-  app.post('/api/settings/ai-providers/gemini/test', requireOperatorAuth, standardWriteRateLimit, async (_req, res) => {
+  app.post('/api/settings/ai-providers/gemini/test', requireOperatorAuth, requireMasterControlOwner, standardWriteRateLimit, async (_req, res) => {
     const diagnosticId = `SF-TST-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
     res.setHeader('X-Diagnostic-Id', diagnosticId);
     res.setHeader('Content-Type', 'application/json; charset=utf-8');
@@ -15202,14 +15315,15 @@ async function startServer() {
   });
 
   // Signal Forge × Freqtrade Unified CCXT, SQLite Dry-Run, 50-Win Live Gate & Telegram RPC Routes
-  app.get('/api/freqtrade/state', (_req, res) => {
+  app.get('/api/freqtrade/state', requireOperatorAuth, requireMasterControlOwner, (_req, res) => {
+    res.setHeader('Cache-Control','no-store');
     return res.json({
       ok: true,
       snapshot: freqtradeCore.getSnapshot(),
     });
   });
 
-  app.post('/api/freqtrade/mode', requireOperatorAuth, standardWriteRateLimit, (req, res) => {
+  app.post('/api/freqtrade/mode', requireOperatorAuth, requireMasterControlOwner, standardWriteRateLimit, (req, res) => {
     const body = (req.body ?? {}) as Record<string, unknown>;
     const mode = String(body.mode || '').trim().toUpperCase();
     if (mode === 'LIVE' && !realMoneyExecutionAllowed()) {
@@ -15222,7 +15336,7 @@ async function startServer() {
     });
   });
 
-  app.post('/api/freqtrade/signal/execute', requireOperatorAuth, standardWriteRateLimit, (req, res) => {
+  app.post('/api/freqtrade/signal/execute', requireOperatorAuth, requireMasterControlOwner, standardWriteRateLimit, (req, res) => {
     if (!enforceMaintenanceOrderGate(res, { kind: 'NEW_ENTRY', source: 'AI_SIGNAL' })) return;
     const body = (req.body ?? {}) as Record<string, unknown>;
     const rawExchange = String(body.exchange || 'binance').trim().toLowerCase();
@@ -15235,7 +15349,10 @@ async function startServer() {
     }
     const symbol = String(body.symbol || 'BTC/USDT').trim().toUpperCase();
     const compactKey = symbol.replace('/', '');
-    const marketType = String(body.marketType || 'FUTURES').toUpperCase() === 'SPOT' ? 'SPOT' : 'FUTURES';
+    if(rawExchange !== 'binance' || !/^[A-Z0-9]{2,16}\/USDT$/.test(symbol) || (body.marketType!=='SPOT' && body.marketType!=='FUTURES')) {
+      return res.status(422).json({ok:false,code:'MATCHING_MARKET_FEED_REQUIRED',message:'Only explicitly selected Binance Spot or Futures pairs with matching verified feeds are available in this staging route.'});
+    }
+    const marketType = body.marketType;
     const side = String(body.side || 'BUY').toUpperCase() === 'SELL' ? 'SELL' : 'BUY';
     const stakeUsd = Number(body.stakeUsd) || 500;
     const leverage = Number(body.leverage) || (marketType === 'SPOT' ? 1 : 3);
@@ -15278,7 +15395,7 @@ async function startServer() {
         sourceLabel: 'binance_futures_rest',
         observedAtMs: authoritativeObservedAtMs,
       });
-    } else if (spotEntry) {
+    } else if (marketType === 'SPOT' && spotEntry?.source === 'binance_spot') {
       authoritativeFeedSource = spotEntry.source;
       authoritativeObservedAtMs = spotEntry.updatedAtMs;
       const sourceClass: MarketDataSourceClass =
@@ -15347,7 +15464,7 @@ async function startServer() {
     });
   });
 
-  app.post('/api/freqtrade/positions/:tradeId/close', requireOperatorAuth, standardWriteRateLimit, (req, res) => {
+  app.post('/api/freqtrade/positions/:tradeId/close', requireOperatorAuth, requireMasterControlOwner, standardWriteRateLimit, (req, res) => {
     const tradeId = Number.parseInt(String(req.params.tradeId || ''), 10);
     if (!Number.isInteger(tradeId) || tradeId <= 0) {
       return res.status(400).json({ ok: false, message: 'Valid integer tradeId is required.' });
@@ -15365,7 +15482,10 @@ async function startServer() {
     const compactKey = openPos.symbol.replace('/', '');
     const futEntry = futuresFeedCache[compactKey];
     const spotEntry = spotFeedCache[compactKey];
-    const useFutures = openPos.marketType === 'FUTURES' && futEntry?.source === 'binance_futures';
+    const useFutures = openPos.marketType === 'FUTURES';
+    if(openPos.exchange!=='binance' || (useFutures ? futEntry?.source!=='binance_futures' : spotEntry?.source!=='binance_spot')) {
+      return res.status(422).json({ok:false,code:'MATCHING_MARKET_FEED_REQUIRED',message:'Matching verified exchange and market feed required to close this record.'});
+    }
     const hasSubmittedExit =
       body.exitPrice !== undefined && body.exitPrice !== null && body.exitPrice !== '';
 
@@ -15400,7 +15520,7 @@ async function startServer() {
     });
   });
 
-  app.post('/api/freqtrade/tick', requireOperatorAuth, standardWriteRateLimit, (req, res) => {
+  app.post('/api/freqtrade/tick', requireOperatorAuth, requireMasterControlOwner, standardWriteRateLimit, (req, res) => {
     const body = (req.body ?? {}) as Record<string, unknown>;
     if (
       body.prices &&
@@ -15422,7 +15542,15 @@ async function startServer() {
       if (!entry || entry.source !== 'binance_spot') continue;
       const freshness = evaluateTimestampFreshness(entry.updatedAtMs, nowMs).freshness;
       if ((freshness === 'FRESH' || freshness === 'DELAYED') && Number.isFinite(entry.price) && entry.price > 0) {
-        verifiedLivePrices[sym] = entry.price;
+        verifiedLivePrices['binance:SPOT:'+sym] = entry.price;
+      }
+    }
+    for(const [sym,entry] of Object.entries(futuresFeedCache)){
+      if(!entry||entry.source!=='binance_futures')continue;
+      const observed=entry.updatedAtMs??Date.parse(futuresFeedUpdatedAt);
+      const freshness=evaluateTimestampFreshness(observed,nowMs).freshness;
+      if((freshness==='FRESH'||freshness==='DELAYED')&&Number.isFinite(entry.markPrice)&&entry.markPrice>0){
+        verifiedLivePrices['binance:FUTURES:'+sym]=entry.markPrice;
       }
     }
     const events = freqtradeCore.applyMarketPriceTick(verifiedLivePrices);
@@ -15434,7 +15562,7 @@ async function startServer() {
     });
   });
 
-  app.post('/api/freqtrade/rpc/command', requireOperatorAuth, standardWriteRateLimit, (req, res) => {
+  app.post('/api/freqtrade/rpc/command', requireOperatorAuth, requireMasterControlOwner, standardWriteRateLimit, (req, res) => {
     const body = (req.body ?? {}) as Record<string, unknown>;
     const command = String(body.command || '/status').trim().slice(0, 32);
     const result = freqtradeCore.handleTelegramRpcCommand(command);
@@ -15444,7 +15572,7 @@ async function startServer() {
     });
   });
 
-  app.post('/api/freqtrade/audit/dispatch', requireOperatorAuth, standardWriteRateLimit, (_req, res) => {
+  app.post('/api/freqtrade/audit/dispatch', requireOperatorAuth, requireMasterControlOwner, standardWriteRateLimit, (_req, res) => {
     const latency = Number.isFinite(monitorState.eventLoopLagMs) && monitorState.eventLoopLagMs > 0
       ? monitorState.eventLoopLagMs
       : 8.4;
@@ -16213,6 +16341,18 @@ async function startServer() {
     );
     // Defer heavy market-feed / autonomous daemons briefly so pre-warm requests to "/" never stall or reset
     setTimeout(startBackgroundDaemons, 1500);
+    if (researchStreamsEnabled) {
+      const tick = () => {
+        for (const stream of publicResearchStreams) {
+          if (appLiveEnabled && systemControls.liveFeedModulesEnabled) stream.tick();
+          else stream.stop();
+        }
+      };
+      tick();
+      const researchTimer = setInterval(tick, 1000);
+      researchTimer.unref();
+      httpServer.once('close',()=>{clearInterval(researchTimer);for(const stream of publicResearchStreams)stream.stop();});
+    }
   });
 
   // Align HTTP keep-alive timeouts above reverse-proxy idle windows (60s) to prevent TCP connection resets

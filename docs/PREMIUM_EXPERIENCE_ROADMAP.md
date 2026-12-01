@@ -32,3 +32,27 @@ Administrators can later enable approved features per plan, quotas, regions and 
 
 ## No-merge conditions
 Do not merge this PR until current source is reconciled, sensitive data scanning is complete, CI passes and UI is manually reviewed. Do not deploy Firebase production or activate LIVE trading as part of the UI work.
+
+
+## Three-phase market expansion — 30 November 2026
+
+The shared public market roadmap is data-driven and used by both public landing views. The existing brand, hero, navigation, pricing route and workspace remain intact. This is a UI foundation and implementation plan, not completed future-market infrastructure.
+
+| Phase | Scope | Release state |
+|---|---|---|
+| 01 Cryptocurrency | Existing crypto research, signal workflows, spot/derivatives charts, isolated paper/demo | Current development focus; independent clearance pending |
+| 02 Forex | Currency-pair research and signals only | Not released |
+| 03 Options & Binary Options | Separate contract/expiry research and signals only, where lawful and approved | Not released; high-risk binary products require separate review |
+
+### Expansion architecture contract
+
+- Preserve the shared application shell, authentication, theme, navigation, subscription presentation and signal-card layout. Add asset classes through explicit market identifiers and separate capability descriptors rather than forks of the site. Roadmap data is presentation only and grants no access.
+- Keep market-specific quote, timestamp, symbol, source, timezone, session and validation contracts; do not apply crypto price units or 24/7 assumptions to Forex. Store venue, market type, instrument identifier and timeframe together; do not join instruments solely by ticker.
+- Preserve strategy, freshness, source evidence and signal issuance metadata. Forex research requires independent feed validation, pip/lot conventions, session handling and backtesting. Options require contract/underlying, strike, expiry and contract type. Binary products require separate suitability, regulatory and jurisdictional review and must not be represented as ordinary options or guaranteed-return products.
+- New signal-only modules must not inherit order endpoints, exchange credentials, portfolio balances, automated execution or financial settlement authority. Missing market adapters, entitlements, provider evidence and regulatory approval must fail closed. No simulated or illustrative returns as verified performance.
+- Future work: server-side typed market registry and adapters, independent market validation and evidence store, market-aware research filters, plan entitlements and region eligibility, accessibility and responsive authenticated workspace tests. No launch dates, prices or provider integrations are implied.
+- Shared responsive roadmap now exists in source. Manual visual QA and exact-head CI remain required; isolated staging branch stays at the last verified commit until the new changes are reviewed. No merge, deployment, original AI Studio overwrite, or LIVE activation.
+
+
+## Public macro-intelligence concept preview
+Both public landing views now reuse a responsive, Forge-themed News Intelligence section. Visitors can select one of three hypothetical CPI consensus outcomes and read a conditional explanation; the default is neutral. Planned 1/5/15-minute reaction studies are clearly labeled, no actual releases, probabilities, signal feed, order capability or network requests are provided. Added browser interaction and layout checks across desktop/mobile and both premium themes. Manual visual QA and exact-head CI still required. Forex remains unreleased, original AI Studio and last-green staging branch remain untouched.

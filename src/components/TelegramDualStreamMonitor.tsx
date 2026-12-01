@@ -61,9 +61,10 @@ export const TelegramDualStreamMonitor = memo(function TelegramDualStreamMonitor
   const fetchStreamStatus = useCallback(async () => {
     try {
       const [tgRes, procRes] = await Promise.all([
-        fetch('/api/telegram/streams/status'),
+        apiFetch('/api/telegram/streams/status',{cache:'no-store'}),
         fetch('/api/signal-processor/status'),
       ]);
+      if (!tgRes.ok) setStatus(null);
       if (tgRes.ok) {
         const data = (await tgRes.json()) as TelegramDualStreamStatus;
         if (data?.ok) {
@@ -405,7 +406,7 @@ export const TelegramDualStreamMonitor = memo(function TelegramDualStreamMonitor
     setBusyAction('webhook-info');
     setFeedback(null);
     try {
-      const res = await fetch('/api/telegram/webhook/info');
+      const res = await apiFetch('/api/telegram/webhook/info',{cache:'no-store'});
       const data = await res.json().catch(() => null);
       if (data?.status) setStatus(data.status as TelegramDualStreamStatus);
       setFeedback({
@@ -425,7 +426,7 @@ export const TelegramDualStreamMonitor = memo(function TelegramDualStreamMonitor
     setBusyAction('webhook-drill');
     setFeedback(null);
     try {
-      const res = await apiFetch('/api/telegram/webhook', {
+      const res = await apiFetch('/api/telegram/webhook/drill', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

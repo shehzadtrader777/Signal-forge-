@@ -11,6 +11,7 @@ const PUBLIC_NAV_ITEMS = [
   { to: '/', label: 'Home', end: true },
   { to: '/dashboard', label: 'Workspace', end: false },
   { to: '/signals', label: 'Signals', end: false },
+  { to: '/trading-desk', label: 'Trading Desk', end: false },
   { to: '/signal-history', label: 'Trade History', end: false },
   { to: '/about', label: 'About', end: false },
 ];
@@ -20,6 +21,7 @@ const SIGNED_IN_NAV_ITEMS = [
   { to: '/home', label: 'Public Site', end: false, requiresConsoleRbac: false },
   { to: '/portfolio', label: 'Portfolio', end: false, requiresConsoleRbac: false },
   { to: '/signals', label: 'Signals', end: false, requiresConsoleRbac: false },
+  { to: '/trading-desk', label: 'Trading Desk', end: false, requiresConsoleRbac: false },
   { to: '/signal-history', label: 'History', end: false, requiresConsoleRbac: false },
   { to: '/backtesting', label: 'Backtesting', end: false, requiresConsoleRbac: false },
   { to: '/trust-console', label: 'Test Console', end: false, requiresConsoleRbac: true },
@@ -84,7 +86,7 @@ export function Navbar({ onOpenSideMenu }: NavbarProps) {
         {/* Zone 2: Clean Public or Signed-In Navigation Links */}
         <nav
           aria-label="Primary Navigation"
-          className="hidden lg:flex items-center gap-5 text-[13px] font-medium"
+          className="hidden lg:flex min-w-0 overflow-x-auto items-center gap-3 xl:gap-4 text-[13px] font-medium"
         >
           {visibleNavItems.map((item) => (
             <NavLink

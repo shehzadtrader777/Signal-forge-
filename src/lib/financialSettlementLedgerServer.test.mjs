@@ -98,3 +98,32 @@ test('unscoped legacy database is rejected rather than silently classified', () 
     finally { check.close(); }
   } finally { fs.rmSync(folder, { recursive: true, force: true }); }
 });
+
+test('account-level exact totals and stable pagination never mix owners or venues', async()=>{
+ const data={
+  a:{...base,settlementId:'same-a'},
+  b:{...base,settlementId:'same-b',realizedPnlMicroUsd:-250000},
+  c:{...base,settlementId:'older',settledAtMs:base.settledAtMs-1000,realizedPnlMicroUsd:250000},
+  other:{...base,accountRef:'second-account',settlementId:'same-a'},
+  foreign:{...base,uid:'tenant-b',accountRef:'foreign-account'},
+  bybit:{...base,venue:'BYBIT',settlementId:'same-a'},
+ };
+ const ledger=new FinancialSettlementLedger(':memory:',async key=>data[key]);
+ try {
+  for(const key of Object.keys(data))await ledger.ingest(key);
+  assert.deepEqual(ledger.readAccountRealizedPnl('tenant-a','TESTNET','BINANCE',base.accountRef),{settlementCount:3,realizedPnlMicroUsd:'1250000'});
+  const first=ledger.readAccountSettlements('tenant-a','TESTNET','BINANCE',base.accountRef,{limit:1});
+  assert.equal(first.records[0].settlementId,'same-b');
+  assert.equal(first.records[0].realizedPnlMicroUsd,'-250000');
+  const second=ledger.readAccountSettlements('tenant-a','TESTNET','BINANCE',base.accountRef,{limit:2,before:first.nextCursor});
+  assert.deepEqual(second.records.map(r=>r.settlementId),['same-a','older']);
+  assert.equal(second.nextCursor,null);
+  assert.equal(second.records.every(r=>r.environment==='TESTNET'&&r.provenance==='VERIFIED_EXCHANGE_SETTLEMENT'),true);
+  assert.throws(()=>ledger.readAccountRealizedPnl('tenant-b','TESTNET','BINANCE',base.accountRef),/SETTLEMENT_ACCOUNT_UNAVAILABLE/);
+  assert.throws(()=>ledger.readAccountSettlements('tenant-a','TESTNET','BINANCE','foreign-account'),/SETTLEMENT_ACCOUNT_UNAVAILABLE/);
+  assert.throws(()=>ledger.readAccountSettlements('tenant-a','PAPER','BINANCE',base.accountRef),/SETTLEMENT_ENVIRONMENT_NOT_ALLOWED/);
+  assert.throws(()=>ledger.readAccountSettlements('tenant-a','LIVE','BINANCE',base.accountRef),/SETTLEMENT_ENVIRONMENT_NOT_ALLOWED/);
+  assert.throws(()=>ledger.readAccountSettlements('tenant-a','TESTNET','BINANCE',base.accountRef,{limit:101}),/INVALID_PAGE_LIMIT/);
+  assert.throws(()=>ledger.readAccountSettlements('tenant-a','TESTNET','BINANCE',base.accountRef,{before:{settledAtMs:NaN,settlementId:'same-a'}}),/INVALID_PAGE_CURSOR/);
+ }finally{ledger.close();}
+});

@@ -619,7 +619,8 @@ export class FreqtradeCoreServerRuntime {
     const events: string[] = [];
     for (const row of openRows) {
       const compactKey = row.symbol.replace('/', '');
-      const markPrice = priceBySymbol[row.symbol] ?? priceBySymbol[compactKey];
+      // Venue and market type must match. Never reuse Spot prices for Futures or Binance prices for other venues.
+      const markPrice = priceBySymbol[`${row.exchange}:${row.market_type}:${compactKey}`];
       if (typeof markPrice !== 'number' || !Number.isFinite(markPrice) || markPrice <= 0) {
         continue;
       }

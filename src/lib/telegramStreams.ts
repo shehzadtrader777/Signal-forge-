@@ -396,3 +396,8 @@ export function parseTelegramWebhookUpdate(payload: unknown): ParsedTelegramWebh
     command,
   };
 }
+
+/** Provider-authenticated messages are not owner authorization. Never learn a private audit destination from incoming chat activity. */
+export function isConfiguredDeveloperChat(chatId:unknown,chatType:unknown,configuredId:unknown,publicId:unknown):boolean{
+ return chatType==='private'&&typeof chatId==='string'&&typeof configuredId==='string'&&/^[1-9]\d{4,19}$/.test(configuredId)&&chatId===configuredId&&chatId!==publicId;
+}

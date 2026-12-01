@@ -22,3 +22,9 @@ test('automation-looking UID cannot elevate a normal verified user',()=>{
  assert.equal(resolveRbacRoleFromPrincipal({...base,uid:'ci-operator-automation'}),'TRADER');
  assert.equal(resolveRbacRoleFromPrincipal({...base,uid:'ci-operator-automation',tier:'PREMIUM_INSTITUTIONAL'}),'QUANT_ANALYST');
 });
+
+test('expired or invalid premium timing cannot grant quant analyst access',()=>{
+ for(const expiresAtMs of [0, NaN, Infinity, Date.now()-1]) {
+   assert.equal(resolveRbacRoleFromPrincipal({...base,tier:'PREMIUM_INSTITUTIONAL',expiresAtMs}),'TRADER');
+ }
+});

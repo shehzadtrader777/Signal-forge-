@@ -1,9 +1,9 @@
 name: Redacted Security History Audit
 on:
   push:
-    branches: [reconciliation/studio-2026-11-27, design/demo-review-2026-11-29]
+    branches: [reconciliation/studio-2026-11-27, design/demo-review-2026-11-29, design/pricing-execution-provider-review-2026-11-29]
   pull_request:
-    branches: [main]
+    branches: [main, reconciliation/studio-2026-11-27]
 permissions:
   contents: read
 jobs:

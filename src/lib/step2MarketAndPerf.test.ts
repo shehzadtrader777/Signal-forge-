@@ -182,9 +182,15 @@ test('SmartMarketDataRouter prefers live Binance exchange quotes, never treats C
   assert.equal(liveQuote.executionAllowed, true);
   assert.equal(cgCalls, 0);
 
-  // 2. Cache hit within routeCacheTtlMs
-  const cachedHit = await router.getQuote('BTCUSDT');
-  assert.equal(cachedHit.cachedHit, true);
+  // 2. Executable quotes must re-read the authoritative source even within the cache TTL.
+  const revalidated = await router.getQuote('BTCUSDT');
+  assert.equal(revalidated.cachedHit, false);
+  assert.equal(revalidated.executionAllowed, true);
+  assert.equal(revalidated.price, liveQuote.price);
+  currentExchange = { ...currentExchange!, price: 95122.5 };
+  const changedQuote = await router.getQuote('BTCUSDT');
+  assert.equal(changedQuote.price, 95122.5);
+  assert.equal(changedQuote.cachedHit, false);
 
   // 3. Stale exchange feed (past maxExecutableAgeMs, within maxCachedExchangeAgeMs) -> CACHED_EXCHANGE, execution BLOCKED
   now += 45_000;
@@ -205,6 +211,13 @@ test('SmartMarketDataRouter prefers live Binance exchange quotes, never treats C
   assert.equal(q1.executableQuote, false, 'CoinGecko aggregated price must NEVER be treated as executable quote');
   assert.equal(q1.executionAllowed, false);
   assert.equal(q2.price, 95080.0);
+  const referenceCacheHit = await router.getQuote('BTCUSDT');
+  assert.equal(referenceCacheHit.cachedHit, true);
+  assert.equal(referenceCacheHit.executionAllowed, false);
+  assert.equal(cgCalls, 1);
+  const exchangeOnly = await router.getQuote('BTCUSDT', { allowReferenceFallback: false });
+  assert.equal(exchangeOnly.provider, 'none');
+  assert.equal(exchangeOnly.executionAllowed, false);
 
   // 5. All providers unavailable -> DATA_UNAVAILABLE, price=null, executionAllowed=false (never fabricates price)
   const offlineCg = new CoinGeckoMarketClient({ apiKey: '', tier: 'demo', nowFn: () => now });

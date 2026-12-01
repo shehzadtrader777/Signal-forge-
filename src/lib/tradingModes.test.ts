@@ -57,3 +57,15 @@ test('nonfinite money and incomplete signal provenance are rejected', () => {
   const demo = summarizeAccountByMode(trades, 'owner')[1];
   assert.deepEqual([demo.count, demo.realizedNetPnlUsd], [1,-2]);
 });
+
+test('runtime authorization denies malformed, unknown or incomplete permits', () => {
+  const invalid = [
+    null,
+    {...basic, mode: 'UNKNOWN', requestedDestination: undefined},
+    {...basic, emergencyHalt: undefined},
+    {...basic, authenticated: 'true'},
+    {...basic, riskApproved: 1},
+    {...basic, mode: 'DEMO', requestedDestination: 'EXCHANGE_SANDBOX', exchangeConfigured: 'yes'},
+  ];
+  for (const permit of invalid) assert.equal(authorizeOrderRoute(permit as unknown as ExecutionPermit), false);
+});

@@ -21,6 +21,7 @@ import { OwnerConfigHealthPanel } from '../components/OwnerConfigHealthPanel';
 import { ScreenshotAnalyzerBlueprintCard } from '../components/ScreenshotAnalyzerBlueprintCard';
 import { useApp } from '../context/AppContext';
 import { apiFetch } from '../lib/apiClient';
+import { auth } from '../lib/firebase';
 import { resolveTelegramChannelUrl } from '../lib/platformArchitecture';
 import { useTradingArchitectureStore } from '../store/useTradingArchitectureStore';
 import type { OtpProviderReadiness } from '../lib/otpChallenge';
@@ -105,6 +106,12 @@ const SETTINGS_TABS: readonly {
 ];
 
 export function Settings() {
+  const {user} = useApp();
+  const uid = user?.emailVerified === true ? user.uid : null;
+  return <SettingsIdentityScope key={uid ?? 'signed-out'} />;
+}
+
+function SettingsIdentityScope() {
   const { telegramHandle, telegramBotConfigured, digestStatus } = useApp();
   const executionMode = useTradingArchitectureStore((s) => s.executionMode);
   const setExecutionMode = useTradingArchitectureStore((s) => s.setExecutionMode);
@@ -123,12 +130,14 @@ export function Settings() {
       })
       .catch(() => undefined);
 
-    apiFetch('/api/notifications/health', { method: 'GET' })
+    const identity = auth.currentUser;
+    if (!identity?.emailVerified) return;
+    apiFetch('/api/notifications/health', { method: 'GET', cache:'no-store' })
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
-        if (data?.ok) setNotifHealth(data as NotificationHealthResponse);
+        if (auth.currentUser === identity) setNotifHealth(data?.ok ? data as NotificationHealthResponse : null);
       })
-      .catch(() => undefined);
+      .catch(() => { if(auth.currentUser === identity) setNotifHealth(null); });
   }, []);
 
   const telegramChannelUrl = resolveTelegramChannelUrl(telegramHandle);

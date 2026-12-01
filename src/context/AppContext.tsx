@@ -14,6 +14,7 @@ import {
   type TopGainerCoin,
 } from '../lib/marketData';
 import {
+  auth,
   subscribeAuth,
   subscribeWatchlist,
   subscribePriceAlerts,
@@ -263,6 +264,7 @@ export interface ExecutionEnvironmentState {
   crossMargin: CrossMarginWalletSummary;
   positions: SandboxPosition[];
   totalExecutedOrders: number;
+  snapshotAuthorized?: boolean;
   warning: string | null;
 }
 
@@ -967,11 +969,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [wsVerification, setWsVerification] = useState<WsVerificationSnapshot | null>(null);
   // Multi-Asset Portfolio & Volatility Auto-Rebalancer State
   const [portfolioHoldings, setPortfolioHoldings] = useState<PortfolioHoldingSeed[]>(() =>
-    DEFAULT_PORTFOLIO_SEEDS.map((h) => ({ ...h }))
+    []
   );
-  const [portfolioReserveUsd, setPortfolioReserveUsd] = useState<number>(
-    DEFAULT_STABLECOIN_RESERVE_USD
-  );
+  const [portfolioReserveUsd, setPortfolioReserveUsd] = useState<number>(0);
   const [portfolioConfig, setPortfolioConfig] = useState<PortfolioRebalanceConfig>(() => ({
     ...DEFAULT_REBALANCE_CONFIG,
   }));
@@ -1766,63 +1766,92 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   );
 
   // Testnet & Live Execution State (Spot Priority + Optional Futures)
-  const [executionState, setExecutionState] = useState<ExecutionEnvironmentState>({
+  // The old ledger is process-global and must not be treated as a personal balance.
+  const emptyExecutionSnapshot = useCallback((): ExecutionEnvironmentState => ({
     mode: 'TESTNET',
     marketType: 'SPOT',
     marginMode: 'CROSS',
     endpoint: 'https://testnet.binance.vision',
     testnetConfigured: false,
     liveConfigured: false,
-    testnetBalanceUsd: 25000,
-    crossMargin: DEFAULT_CROSS_SUMMARY,
+    testnetBalanceUsd: 0,
+    crossMargin: { ...DEFAULT_CROSS_SUMMARY, walletBalanceUsd:0, crossEquityUsd:0, availableCrossMarginUsd:0 },
     positions: [],
     totalExecutedOrders: 0,
-    warning: null,
-  });
+    snapshotAuthorized: false,
+    warning: 'Shared execution snapshot unavailable or owner authorization required.',
+  }), []);
+  const [executionState, setExecutionState] = useState<ExecutionEnvironmentState>(emptyExecutionSnapshot);
+  const executionIdentityRef = useRef<{uid:string|null;generation:number}>({uid:null,generation:0});
+  const executionRequestRef = useRef(0);
   const hasOpenPositionsRef = useRef(false);
   hasOpenPositionsRef.current = executionState.positions.some((p) => p.status === 'OPEN');
 
   const refreshExecutionState = useCallback(async () => {
+    const identity = executionIdentityRef.current;
+    if (!identity.uid) return;
+    const request = ++executionRequestRef.current;
+    const current = () => executionIdentityRef.current === identity && executionRequestRef.current === request;
     try {
-      const res = await fetch('/api/execution/state');
-      if (!res.ok) return;
+      const res = await apiFetch('/api/execution/state', {cache:'no-store'});
+      if (!current()) return;
+      if (!res.ok) { setExecutionState(emptyExecutionSnapshot()); return; }
       const data = await res.json();
+      if (!current()) return;
+      if (data.personalLedger !== false || data.settlementVerified !== false ||
+          data.provenance !== 'SHARED_UNVERIFIED_EXECUTION_STATE' ||
+          typeof data.testnetBalanceUsd !== 'number' || !Number.isFinite(data.testnetBalanceUsd) ||
+          !Array.isArray(data.positions) || !data.crossMargin) {
+        setExecutionState(emptyExecutionSnapshot()); return;
+      }
       setExecutionState((prev) => ({
         mode: data.mode === 'LIVE' ? 'LIVE' : 'TESTNET',
         marketType: futuresTradingEnabledRef.current ? 'USD_M_FUTURES' : 'SPOT',
         marginMode: data.marginMode === 'ISOLATED' ? 'ISOLATED' : 'CROSS',
         endpoint: String(data.endpoint || 'https://testnet.binance.vision'),
-        testnetConfigured: Boolean(data.testnetConfigured),
-        liveConfigured: Boolean(data.liveConfigured),
-        testnetBalanceUsd: Number(data.testnetBalanceUsd ?? 25000),
-        crossMargin: data.crossMargin || DEFAULT_CROSS_SUMMARY,
-        positions: Array.isArray(data.positions) ? data.positions : [],
+        testnetConfigured: data.testnetConfigured === true,
+        liveConfigured: data.liveConfigured === true,
+        testnetBalanceUsd: data.testnetBalanceUsd,
+        crossMargin: data.crossMargin,
+        positions: data.positions,
         totalExecutedOrders: Number(data.totalExecutedOrders ?? 0),
-        warning: prev.warning,
+        snapshotAuthorized: true,
+        warning: prev.snapshotAuthorized ? prev.warning : null,
       }));
     } catch {
-      // ignore transient errors
+      if (current()) setExecutionState(emptyExecutionSnapshot());
     }
-  }, []);
+  }, [emptyExecutionSnapshot]);
 
   const refreshAutoReports = useCallback(async () => {
+    const identity = executionIdentityRef.current;
+    if (!identity.uid) return;
+    const current = () => executionIdentityRef.current === identity;
     try {
-      const res = await fetch('/api/reports/auto');
-      if (!res.ok) return;
+      const res = await apiFetch('/api/reports/auto', {cache:'no-store'});
+      if (!current()) return;
+      if (!res.ok) { setAutoReports([]); return; }
       const data = await res.json();
+      if (!current()) return;
       if (Array.isArray(data.reports)) {
         setAutoReports(data.reports);
       }
     } catch {
-      // keep existing structured reports cleanly
+      if (current()) { setAutoReports([]); }
     }
   }, []);
 
   const refreshDigestStatus = useCallback(async () => {
+    const identity = executionIdentityRef.current;
+    const currentUser = auth.currentUser;
+    const current = () => executionIdentityRef.current === identity && auth.currentUser === currentUser;
+    if (!identity.uid || currentUser?.uid !== identity.uid) {setDigestStatus(null);return;}
     try {
-      const res = await fetch('/api/digest/status');
-      if (!res.ok) return;
+      const res = await apiFetch('/api/digest/status', {cache:'no-store'});
+      if (!current()) return;
+      if (!res.ok) {setDigestStatus(null);return;}
       const data = await res.json();
+      if (!current()) return;
       if (data?.ok) {
         setDigestStatus({
           intervalHours: Number(data.intervalHours ?? 3),
@@ -1835,9 +1864,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           totalDigestsDispatched: Number(data.totalDigestsDispatched ?? 0),
           individualEmailsPrevented: Number(data.individualEmailsPrevented ?? 0),
         });
-      }
+      } else setDigestStatus(null);
     } catch {
-      // keep prior snapshot cleanly
+      if(current()) setDigestStatus(null);
     }
   }, []);
 
@@ -1934,10 +1963,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   );
 
   const refreshAutonomousState = useCallback(async () => {
+    const identity = executionIdentityRef.current;
+    if (!identity.uid) return;
+    const current = () => executionIdentityRef.current === identity;
     try {
-      const res = await fetch('/api/autonomous/state');
-      if (!res.ok) return;
+      const res = await apiFetch('/api/autonomous/state', {cache:'no-store'});
+      if (!current()) return;
+      if (!res.ok) { setAutonomousState({enabled:false,lastTickAt:null,totalCycles:0,entriesExecuted:0,exitsExecuted:0,hedgesExecuted:0,reversalExitsExecuted:0,spotActiveCount:0,futuresActiveCount:0,maxStopLossCapPct:2.0,trailingTakeProfitAtrMultiplier:5.2,decisionsLog:[]}); return; }
       const data = await res.json();
+      if (!current()) return;
       if (data?.ok) {
         setAutonomousState({
           enabled: Boolean(data.enabled),
@@ -1955,61 +1989,81 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         });
       }
     } catch {
-      // keep existing autonomous state cleanly
+      if (current()) { setAutonomousState({enabled:false,lastTickAt:null,totalCycles:0,entriesExecuted:0,exitsExecuted:0,hedgesExecuted:0,reversalExitsExecuted:0,spotActiveCount:0,futuresActiveCount:0,maxStopLossCapPct:2.0,trailingTakeProfitAtrMultiplier:5.2,decisionsLog:[]}); }
     }
   }, []);
 
   const refreshRlTuning = useCallback(async () => {
+    const identity = executionIdentityRef.current;
+    if (!identity.uid) return;
+    const current = () => executionIdentityRef.current === identity;
     try {
-      const res = await fetch('/api/autonomous/tune');
-      if (!res.ok) return;
+      const res = await apiFetch('/api/autonomous/tune', {cache:'no-store'});
+      if (!current()) return;
+      if (!res.ok) { setRlTuning(INITIAL_RL_TUNING_STATE); return; }
       const data = await res.json();
+      if (!current()) return;
       if (data?.ok && data.tuning) {
         setRlTuning(data.tuning);
       }
     } catch {
-      // ignore transient error
+      if (current()) { setRlTuning(INITIAL_RL_TUNING_STATE); }
     }
   }, []);
 
   const refreshLiquidationState = useCallback(async () => {
+    const identity = executionIdentityRef.current;
+    if (!identity.uid) return;
+    const current = () => executionIdentityRef.current === identity;
     try {
-      const res = await fetch('/api/autonomous/liquidation-state');
-      if (!res.ok) return;
+      const res = await apiFetch('/api/autonomous/liquidation-state', {cache:'no-store'});
+      if (!current()) return;
+      if (!res.ok) { setEmergencyLiquidation({stablecoinReserveAsset:'USDT',totalStablecoinReserveUsd:0,liquidatedCount:0,totalConvertedUsd:0,lastEventAt:null,lastTriggerReason:null,history:[]}); return; }
       const data = await res.json();
+      if (!current()) return;
       if (data?.ok && data.liquidation) {
         setEmergencyLiquidation(data.liquidation);
       }
     } catch {
-      // ignore transient error
+      if (current()) { setEmergencyLiquidation({stablecoinReserveAsset:'USDT',totalStablecoinReserveUsd:0,liquidatedCount:0,totalConvertedUsd:0,lastEventAt:null,lastTriggerReason:null,history:[]}); }
     }
   }, []);
 
   const refreshArbitrageStatus = useCallback(async () => {
+    const identity = executionIdentityRef.current;
+    if (!identity.uid) return;
+    const current = () => executionIdentityRef.current === identity;
     try {
-      const res = await fetch('/api/arbitrage/status');
-      if (!res.ok) return;
+      const res = await apiFetch('/api/arbitrage/status', {cache:'no-store'});
+      if (!current()) return;
+      if (!res.ok) { setArbitrageOpportunities([]);setArbitrageExecutions([]); return; }
       const data = await res.json();
+      if (!current()) return;
       if (data?.ok) {
         if (Array.isArray(data.opportunities)) setArbitrageOpportunities(data.opportunities);
         if (Array.isArray(data.executions)) setArbitrageExecutions(data.executions);
       }
     } catch {
-      // ignore transient error
+      if (current()) { setArbitrageOpportunities([]);setArbitrageExecutions([]); }
     }
   }, []);
 
   const refreshCopyTradingStatus = useCallback(async () => {
+    const identity = executionIdentityRef.current;
+    if (!identity.uid) return;
+    const current = () => executionIdentityRef.current === identity;
     try {
-      const res = await fetch('/api/copy-trading/status');
-      if (!res.ok) return;
+      const res = await apiFetch('/api/copy-trading/status', {cache:'no-store'});
+      if (!current()) return;
+      if (!res.ok) { setCopyAccounts([]);setMirroredCopyHistory([]); return; }
       const data = await res.json();
+      if (!current()) return;
       if (data?.ok) {
         if (Array.isArray(data.accounts)) setCopyAccounts(data.accounts);
         if (Array.isArray(data.mirroredHistory)) setMirroredCopyHistory(data.mirroredHistory);
       }
     } catch {
-      // ignore transient error
+      if (current()) { setCopyAccounts([]);setMirroredCopyHistory([]); }
     }
   }, []);
 
@@ -4441,18 +4495,35 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     testFirestoreConnection().catch(() => undefined);
     const unsub = subscribeAuth((u) => {
+      const nextUid = u?.emailVerified === true ? u.uid : null;
+      if (executionIdentityRef.current.uid !== nextUid) {
+        executionIdentityRef.current = {uid:nextUid,generation:executionIdentityRef.current.generation+1};
+        executionRequestRef.current += 1;
+        setExecutionState(emptyExecutionSnapshot());
+        setAutonomousState({enabled:false,lastTickAt:null,totalCycles:0,entriesExecuted:0,exitsExecuted:0,hedgesExecuted:0,reversalExitsExecuted:0,spotActiveCount:0,futuresActiveCount:0,maxStopLossCapPct:2.0,trailingTakeProfitAtrMultiplier:5.2,decisionsLog:[]});
+        setRlTuning(INITIAL_RL_TUNING_STATE);
+        setEmergencyLiquidation({stablecoinReserveAsset:'USDT',totalStablecoinReserveUsd:0,liquidatedCount:0,totalConvertedUsd:0,lastEventAt:null,lastTriggerReason:null,history:[]});
+        setArbitrageOpportunities([]);setArbitrageExecutions([]);
+        setCopyAccounts([]);setMirroredCopyHistory([]);
+        setAutoReports([]);
+        setDigestStatus(null);
+        setPortfolioHoldings([]);setPortfolioReserveUsd(0);setPortfolioConfig({...DEFAULT_REBALANCE_CONFIG});setPortfolioLastRebalanceAt(null);setPortfolioRebalanceHistory([]);setPortfolioBusy(false);
+        setForgeCapitalState(createInitialForgeCapitalHubState({initialEquityUsd:0,portfolioDrawdownLimitPct:12.5}));
+      }
       setUser(u);
       setAuthReady(true);
       if (u && u.emailVerified) {
         syncUserProfile(u).catch(() => undefined);
       }
       refreshArchitectureAndSubscription().catch(() => undefined);
+      if (nextUid) void refreshExecutionState();
     });
     return () => unsub();
-  }, [refreshArchitectureAndSubscription]);
+  }, [refreshArchitectureAndSubscription, emptyExecutionSnapshot, refreshExecutionState]);
 
   // Subscribe to Firestore Watchlist, Alerts & Persisted Workspace Control Matrix when verified user is signed in
   const verifiedUid = authReady && user && user.emailVerified ? user.uid : null;
+  useEffect(()=>{if(verifiedUid){void refreshAutonomousState();void refreshRlTuning();void refreshLiquidationState();void refreshArbitrageStatus();void refreshCopyTradingStatus();void refreshAutoReports();}},[verifiedUid,refreshAutonomousState,refreshRlTuning,refreshLiquidationState,refreshArbitrageStatus,refreshCopyTradingStatus,refreshAutoReports]);
   useEffect(() => {
     if (!verifiedUid) {
       setCloudWatchlist(null);
@@ -5318,147 +5389,89 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     ]
   );
 
-  useEffect(() => {
-    let active = true;
-    fetch('/api/portfolio/state')
-      .then((r) => (r.ok ? r.json() : null))
-      .then((data) => {
-        if (!active || !data) return;
-        if (Array.isArray(data.holdings) && data.holdings.length > 0) {
-          setPortfolioHoldings(data.holdings);
-        }
-        if (typeof data.stablecoinReserveUsd === 'number') {
-          setPortfolioReserveUsd(data.stablecoinReserveUsd);
-        }
-        if (data.config) {
-          setPortfolioConfig(normalizeRebalanceConfig(data.config));
-        }
-        if (data.lastRebalanceAt !== undefined) {
-          setPortfolioLastRebalanceAt(data.lastRebalanceAt);
-        }
-        if (Array.isArray(data.history)) {
-          setPortfolioRebalanceHistory(data.history);
-        }
-      })
-      .catch(() => undefined);
-    return () => {
-      active = false;
-    };
-  }, []);
-
-  const updatePortfolioConfig = useCallback(
-    async (patch: Partial<PortfolioRebalanceConfig>) => {
-      const nextCfg = normalizeRebalanceConfig(patch, portfolioConfig);
-      setPortfolioConfig(nextCfg);
-      try {
-        const res = await apiFetch('/api/portfolio/config', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(patch),
-        });
-        if (res.ok) {
-          const data = await res.json();
-          if (data.config) setPortfolioConfig(normalizeRebalanceConfig(data.config));
-        }
-      } catch {
-        // optimistic local update remains active
-      }
-    },
-    [portfolioConfig]
-  );
-
-  const updatePortfolioHoldingUnits = useCallback(
-    async (symbol: string, units: number, reserveUsd?: number) => {
-      const cleanSym = symbol.toUpperCase();
-      setPortfolioHoldings((prev) =>
-        prev.map((h) => (h.symbol === cleanSym ? { ...h, units: Math.max(0, units) } : h))
-      );
-      if (reserveUsd !== undefined && Number.isFinite(reserveUsd)) {
-        setPortfolioReserveUsd(Math.max(0, reserveUsd));
-      }
-      try {
-        const res = await apiFetch('/api/portfolio/holdings', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ symbol: cleanSym, units, reserveUsd }),
-        });
-        if (res.ok) {
-          const data = await res.json();
-          if (Array.isArray(data.holdings)) setPortfolioHoldings(data.holdings);
-          if (typeof data.stablecoinReserveUsd === 'number') {
-            setPortfolioReserveUsd(data.stablecoinReserveUsd);
-          }
-        }
-      } catch {
-        // optimistic state retained
-      }
-    },
-    []
-  );
-
-  const executePortfolioRebalanceNow = useCallback(async () => {
-    setPortfolioBusy(true);
+  const refreshPortfolio = useCallback(async () => {
+    const identity=executionIdentityRef.current;
+    if (!identity.uid) return;
+    const current=()=>executionIdentityRef.current===identity;
+    const clear=()=>{setPortfolioHoldings([]);setPortfolioReserveUsd(0);setPortfolioConfig({...DEFAULT_REBALANCE_CONFIG});setPortfolioLastRebalanceAt(null);setPortfolioRebalanceHistory([]);};
     try {
-      const res = await apiFetch('/api/portfolio/rebalance', { method: 'POST' });
-      if (res.ok) {
-        const data = await res.json();
-        if (Array.isArray(data.holdings)) setPortfolioHoldings(data.holdings);
-        if (typeof data.stablecoinReserveUsd === 'number') {
-          setPortfolioReserveUsd(data.stablecoinReserveUsd);
-        }
-        if (Array.isArray(data.history)) {
-          setPortfolioRebalanceHistory(data.history);
-          if (data.history[0]?.executedAt) {
-            setPortfolioLastRebalanceAt(data.history[0].executedAt);
-          }
-        }
-        pushNotification({
-          category: 'EXECUTION',
-          title: 'Portfolio Auto-Rebalance Executed',
-          message: 'Volatility-weighted target parity synchronized across tracked holdings.',
-          severity: 'success',
-        });
+      const response=await apiFetch('/api/portfolio/state',{cache:'no-store'});
+      if(!current())return;
+      if(!response.ok){clear();return;}
+      const data=await response.json();
+      if(!current())return;
+      if(data.ok!==true||data.personalPortfolio!==false||data.settlementVerified!==false||
+         !Array.isArray(data.holdings)||!Array.isArray(data.history)||typeof data.stablecoinReserveUsd!=='number'||!Number.isFinite(data.stablecoinReserveUsd)){
+        clear();return;
       }
-    } finally {
-      setPortfolioBusy(false);
-    }
-  }, [pushNotification]);
+      setPortfolioHoldings(data.holdings);
+      setPortfolioReserveUsd(data.stablecoinReserveUsd);
+      setPortfolioConfig(normalizeRebalanceConfig(data.config??DEFAULT_REBALANCE_CONFIG));
+      setPortfolioLastRebalanceAt(typeof data.lastRebalanceAt==='string'?data.lastRebalanceAt:null);
+      setPortfolioRebalanceHistory(data.history);
+    }catch{if(current())clear();}
+  },[]);
+  useEffect(()=>{if(verifiedUid)void refreshPortfolio();},[verifiedUid,refreshPortfolio]);
 
-  const resetPortfolioBaseline = useCallback(async () => {
+  const mutatePortfolio=useCallback(async(route:string,body?:object)=>{
+    const identity=executionIdentityRef.current;
+    if(!identity.uid)return false;
+    const current=()=>executionIdentityRef.current===identity;
     setPortfolioBusy(true);
-    try {
-      const res = await apiFetch('/api/portfolio/reset', { method: 'POST' });
-      if (res.ok) {
-        const data = await res.json();
-        if (Array.isArray(data.holdings)) setPortfolioHoldings(data.holdings);
-        if (typeof data.stablecoinReserveUsd === 'number') {
-          setPortfolioReserveUsd(data.stablecoinReserveUsd);
-        }
-        if (data.config) setPortfolioConfig(normalizeRebalanceConfig(data.config));
-        if (Array.isArray(data.history)) setPortfolioRebalanceHistory(data.history);
-        setPortfolioLastRebalanceAt(null);
+    try{
+      const response=await apiFetch(route,{method:'POST',...(body?{body:JSON.stringify(body)}:{})});
+      if(!current())return false;
+      const data=await response.json();
+      if(!current())return false;
+      if(!response.ok||data.ok!==true){
+        await refreshPortfolio();
+        return false;
       }
-    } finally {
-      setPortfolioBusy(false);
-    }
-  }, []);
+      await refreshPortfolio();
+      return current();
+    }catch{if(current())await refreshPortfolio();return false;}
+    finally{if(current())setPortfolioBusy(false);}
+  },[refreshPortfolio]);
+
+  const updatePortfolioConfig=useCallback(async(patch:Partial<PortfolioRebalanceConfig>)=>{
+    await mutatePortfolio('/api/portfolio/config',patch);
+  },[mutatePortfolio]);
+
+  const updatePortfolioHoldingUnits=useCallback(async(symbol:string,units:number,reserveUsd?:number)=>{
+    await mutatePortfolio('/api/portfolio/holdings',{symbol:symbol.toUpperCase(),units,reserveUsd});
+  },[mutatePortfolio]);
+
+  const executePortfolioRebalanceNow=useCallback(async()=>{
+    if(await mutatePortfolio('/api/portfolio/rebalance'))pushNotification({
+      category:'EXECUTION',title:'Shared simulation rebalanced',message:'Server accepted the shared portfolio rebalance. This is not verified exchange settlement.',severity:'success',
+    });
+  },[mutatePortfolio,pushNotification]);
+
+  const resetPortfolioBaseline=useCallback(async()=>{
+    await mutatePortfolio('/api/portfolio/reset');
+  },[mutatePortfolio]);
 
   const refreshForgeCapitalState = useCallback(async () => {
+    const identity = executionIdentityRef.current;
+    if (!identity.uid) return;
+    const current = () => executionIdentityRef.current === identity;
     try {
-      const res = await fetch('/api/forge-capital/state');
-      if (!res.ok) return;
+      const res = await apiFetch('/api/forge-capital/state', {cache:'no-store'});
+      if (!current()) return;
+      if (!res.ok) { setForgeCapitalState(createInitialForgeCapitalHubState({initialEquityUsd:0,portfolioDrawdownLimitPct:12.5})); return; }
       const data = await res.json();
+      if (!current()) return;
       if (data?.state) {
         setForgeCapitalState(data.state as ForgeCapitalHubState);
       }
     } catch {
-      // keep current state cleanly
+      if (current()) { setForgeCapitalState(createInitialForgeCapitalHubState({initialEquityUsd:0,portfolioDrawdownLimitPct:12.5})); }
     }
   }, []);
 
   useEffect(() => {
-    refreshForgeCapitalState();
-  }, [refreshForgeCapitalState]);
+    if (verifiedUid) void refreshForgeCapitalState();
+  }, [refreshForgeCapitalState, verifiedUid]);
 
   // Ref-throttled mandatory real-time reconciliation binding live Spot/Futures prices + positions -> Forge Capital Hub
   useEffect(() => {

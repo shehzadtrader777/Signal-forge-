@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   MAX_OTP_VERIFY_ATTEMPTS,
+  isOtpChallengeBoundToPrincipal,
   checkResendCooldown,
   classifyResendDeliveryResult,
   evaluateLiveSwitchSafetyGate,
@@ -112,4 +113,24 @@ test('evaluateLiveSwitchSafetyGate fails closed when any auth, checklist, or OTP
     evaluateLiveSwitchSafetyGate({ ...baseValid, otpVerified: false }).allowed,
     false
   );
+});
+
+test('OTP gate denies malformed flags and attempt counters',()=>{
+  const valid={operatorAuthenticated:true,challengeExists:true,challengeUsed:false,challengeExpired:false,attempts:0,otpVerified:true,securityPhraseHasQuestionMark:true,safetyChecklistCompleted:true};
+  for(const attempts of [NaN,Infinity,-1,0.5]) assert.equal(evaluateLiveSwitchSafetyGate({...valid,attempts}).allowed,false);
+  assert.equal(evaluateLiveSwitchSafetyGate({...valid,challengeUsed:undefined} as unknown as typeof valid).allowed,false);
+  assert.equal(evaluateLiveSwitchSafetyGate({...valid,otpVerified:'true'} as unknown as typeof valid).allowed,false);
+});
+test('unknown provider errors do not expose raw error details',()=>{
+  const r=classifyResendDeliveryResult({resendApiKeyConfigured:true,senderAddress:'security@example.invalid',recipientEmail:'user@example.invalid',providerErrorMessage:'fixture private provider detail'});
+  assert.equal(r.emailSent,false);
+  assert.ok(!r.userMessage.includes('fixture private provider detail'));
+});
+
+test('OTP ownership requires the exact authenticated issuing identity',()=>{
+  assert.equal(isOtpChallengeBoundToPrincipal('owner-a',{authenticated:true,uid:'owner-a'}),true);
+  assert.equal(isOtpChallengeBoundToPrincipal('owner-a',{authenticated:true,uid:'owner-b'}),false);
+  assert.equal(isOtpChallengeBoundToPrincipal('owner-a',{authenticated:false,uid:'owner-a'}),false);
+  assert.equal(isOtpChallengeBoundToPrincipal(undefined,{authenticated:true,uid:'owner-a'}),false);
+  assert.equal(isOtpChallengeBoundToPrincipal(' ',{authenticated:true,uid:' '}),false);
 });

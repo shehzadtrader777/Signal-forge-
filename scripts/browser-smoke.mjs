@@ -1,5 +1,6 @@
 import { chromium } from 'playwright';
 import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
 const base = 'http://127.0.0.1:3000';
 for(let attempt=0;;attempt++){
   try { const r = await fetch(base+'/api/health',{signal:AbortSignal.timeout(2000)}); if(r.ok) break; }
@@ -40,6 +41,18 @@ try {
       await page.waitForURL(base+'/',{timeout:30000});
       await page.getByTestId('public-home-page').waitFor({timeout:30000});
     });
+    await check('guest trading desk and research endpoint denied',async()=>{
+      await page.goto(base+'/welcome',{waitUntil:'domcontentloaded'});
+      const deskLink=page.getByTestId('landing-trading-desk');
+      await deskLink.waitFor({state:'visible',timeout:30000});
+      assert.equal(await deskLink.getAttribute('href'),'/trading-desk');
+      await deskLink.click();
+      await page.waitForURL(base+'/login',{timeout:30000});
+      await page.getByRole('heading',{name:'Sign In to Signal Forge'}).waitFor({timeout:30000});
+      const response=await context.request.get(base+'/api/research/scalp-watch?symbol=BTCUSDT&interval=1m');
+      assert.ok([401,403].includes(response.status()),'Anonymous research request must be denied');
+      assert.equal(await page.getByTestId('trading-style-desk').count(),0);
+    });
     await check('Sentinel artwork and public footer',async()=>{
       await page.goto(base+'/welcome',{waitUntil:'domcontentloaded'});
       const hero=page.getByTestId('sentinel-hero');
@@ -47,10 +60,11 @@ try {
       const artwork=hero.locator('img');
       await artwork.evaluate(async img=>{await img.decode();});
       assert.ok(await artwork.evaluate(img=>img.complete&&img.naturalWidth>0&&img.naturalHeight>0),'Sentinel image must decode');
-      const asset=await context.request.get(base+'/signal-forge-sentinel.webp');
+      assert.equal(await hero.locator('svg').count(),0,'Hero must not apply sticker overlays');
+      const asset=await context.request.get(base+'/Neon%20Signal%20Forge%20Trading%20Robot.png');
       assert.equal(asset.status(),200);
-      assert.match(asset.headers()['content-type'],/image\/webp/i);
-      assert.ok((await asset.body()).length>1000);
+      assert.match(asset.headers()['content-type'],/image\/png/i);
+      assert.equal(createHash('sha256').update(await asset.body()).digest('hex'),'9f57635fe4c67205f14bd3ec9c2b04a394b6cdfec6c3f00d99e5c7546d68fd7a','Exact approved integrated artwork required');
       const footer=page.getByTestId('footer-social-preview');
       assert.equal(await footer.locator('li').count(),6);
       assert.equal(await footer.locator('a').count(),0);
@@ -66,6 +80,49 @@ try {
         });
         assert.ok(ratios.every(r=>r>=4.5),'Guide text contrast must be >=4.5:1: '+ratios.join(', '));
         assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),'Welcome page must fit viewport');
+      }
+    });
+    await check('shared market expansion roadmap',async()=>{
+      for(const route of ['/','/welcome']){
+        await page.goto(base+route,{waitUntil:'domcontentloaded'});
+        const roadmap=page.getByTestId('market-expansion-roadmap');
+        await roadmap.waitFor({state:'visible',timeout:30000});
+        const verify=async()=>{
+          assert.deepEqual(await roadmap.locator('h3').allTextContents(),['Cryptocurrency','Forex','Options & Binary Options']);
+          assert.deepEqual(await roadmap.locator('[data-market]').evaluateAll(nodes=>nodes.map(n=>n.dataset.release)),['IN_DEVELOPMENT','NOT_RELEASED','NOT_RELEASED']);
+          assert.equal(await roadmap.locator('a,button').count(),0);
+          const cards=await roadmap.locator('.sf-roadmap-card').evaluateAll(nodes=>nodes.map(n=>({left:n.getBoundingClientRect().left,right:n.getBoundingClientRect().right})));
+          assert.ok(cards.every(c=>c.left>=-1&&c.right<=viewport.width+1),'Roadmap fits viewport');
+        };
+        await verify();
+        if(route==='/welcome')for(const theme of ['Dark Forge','Light Forge']){
+          await page.getByRole('button',{name:theme,exact:true}).click();
+          await verify();
+        }
+      }
+    });
+    await check('news scenario lab works on both public views',async()=>{
+      for(const route of ['/','/welcome']){
+        await page.goto(base+route,{waitUntil:'domcontentloaded'});
+        const lab=page.getByTestId('news-intelligence-preview');
+        await lab.waitFor({state:'visible',timeout:30000});
+        const verify=async()=>{
+          const response=lab.getByTestId('news-scenario-response');
+          for(const [label,heading] of [['Above forecast','Potential USD strength'],['Below forecast','Potential USD weakness'],['In line','No directional edge']]){
+            await lab.getByRole('button',{name:label,exact:true}).click();
+            assert.equal(await lab.getByRole('button',{name:label,exact:true}).getAttribute('aria-pressed'),'true');
+            assert.equal(await response.getByRole('heading').textContent(),heading);
+          }
+          assert.equal(await lab.getByText(/Hypothetical education only/).count(),1);
+          assert.ok(await lab.evaluate(el=>el.getBoundingClientRect().right<=window.innerWidth+1),'News preview fits viewport');
+          const inside=await lab.locator('.sf-news-panel').evaluate(el=>el.scrollWidth<=el.clientWidth+1);
+          assert.ok(inside,'News preview panel must not overflow');
+        };
+        await verify();
+        if(route==='/welcome')for(const theme of ['Dark Forge','Light Forge']){
+          await page.getByRole('button',{name:theme,exact:true}).click();
+          await verify();
+        }
       }
     });
     await check('pricing route',async()=>{

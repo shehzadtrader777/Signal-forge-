@@ -389,7 +389,7 @@ export function evaluateExchangeDemoProbeOutcome(params: {
 }): ExchangeDemoProbeResult {
   const checkedAtIso = new Date(params.nowMs ?? Date.now()).toISOString();
 
-  if (!params.isDemoEndpoint) {
+  if (params.isDemoEndpoint !== true) {
     return {
       venue: params.venue,
       status: 'EXCHANGE_DEMO_UNVERIFIED',
@@ -405,7 +405,7 @@ export function evaluateExchangeDemoProbeOutcome(params: {
     };
   }
 
-  if (!params.credentialsPresent) {
+  if (params.credentialsPresent !== true) {
     const missingHint =
       params.venue === 'OKX_DEMO'
         ? 'OKX_API_KEY, OKX_API_SECRET, and OKX_PASSPHRASE are not configured on this server.'
@@ -425,7 +425,7 @@ export function evaluateExchangeDemoProbeOutcome(params: {
     };
   }
 
-  if (params.externalAuthConfirmed && params.httpStatus !== null && params.httpStatus >= 200 && params.httpStatus < 300) {
+  if (params.externalAuthConfirmed === true && params.httpStatus !== null && Number.isInteger(params.httpStatus) && params.httpStatus >= 200 && params.httpStatus < 300) {
     return {
       venue: params.venue,
       status: 'EXCHANGE_DEMO_VERIFIED',
@@ -473,7 +473,7 @@ export function getCurrentExchangeDemoProbe(probe: ExchangeDemoProbeResult | nul
   if (!probe || !Number.isFinite(nowMs)) return null;
   const checked = Date.parse(probe.checkedAtIso);
   if (!Number.isFinite(checked) || checked > nowMs || nowMs - checked >= EXCHANGE_DEMO_PROBE_MAX_AGE_MS) return null;
-  if (probe.status === 'EXCHANGE_DEMO_VERIFIED' && (!probe.credentialsPresent || !probe.externalAuthConfirmed || probe.realMoneyLocked !== true || probe.blockerCode !== 'NONE' || probe.httpStatus === null || probe.httpStatus < 200 || probe.httpStatus >= 300 || !Number.isFinite(probe.httpStatus))) return null;
+  if (probe.status === 'EXCHANGE_DEMO_VERIFIED' && (probe.credentialsPresent !== true || probe.externalAuthConfirmed !== true || probe.realMoneyLocked !== true || probe.blockerCode !== 'NONE' || probe.httpStatus === null || probe.httpStatus < 200 || probe.httpStatus >= 300 || !Number.isFinite(probe.httpStatus))) return null;
   return probe;
 }
 
@@ -840,4 +840,19 @@ export function resolvePlatformOperationalStatuses(params: {
     maintenanceLabel,
     badges,
   };
+}
+
+/** Read-only handshake contract. A valid response is not proof of trade permissions,
+ * withdrawal restrictions, per-user ownership, or permission to execute orders. */
+export function validateDemoAccountResponse(venue:ExchangeDemoVenue,payload:unknown):boolean {
+ if(!payload||typeof payload!=='object'||Array.isArray(payload))return false;
+ const body=payload as Record<string,unknown>;
+ if(venue==='OKX_DEMO')return body.code==='0'&&Array.isArray(body.data)&&body.data.length>0&&body.data.every(row=>row!==null&&typeof row==='object'&&!Array.isArray(row)&&Array.isArray((row as Record<string,unknown>).details));
+ if(venue==='BINANCE_TESTNET')return body.accountType==='SPOT'&&Array.isArray(body.balances)&&typeof body.canTrade==='boolean'&&typeof body.canWithdraw==='boolean';
+ return false;
+}
+export function parseDemoProbeVenue(value:unknown):ExchangeDemoVenue[]|null{
+ if(value===undefined||value==='ALL')return ['OKX_DEMO','BINANCE_TESTNET'];
+ if(value==='OKX_DEMO'||value==='BINANCE_TESTNET')return [value];
+ return null;
 }

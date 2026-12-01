@@ -1,3 +1,6 @@
+import { CoinMark, SignalTimeMetadata } from '../components/SignalTimeMetadata';
+import type { SignalAgeFilter, SignalTimeframeFilter } from '../lib/signalTimeMetadata';
+import { HISTORY_EXIT_LABELS } from '../lib/historyExitClassification';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Activity,
@@ -15,6 +18,8 @@ import {
   TrendingUp,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
+import { apiFetch } from '../lib/apiClient';
+import { auth } from '../lib/firebase';
 import { formatCryptoPrice } from '../lib/marketData';
 import { SignalInspectChart } from '../components/SignalInspectChart';
 import { deriveTradeAuditIdentity } from '../lib/tradeAuditIdentity';
@@ -25,6 +30,8 @@ import {
   computeStrategyAttribution,
   computeSymbolAttribution,
   filterSignalHistory,
+  historyExitReason,
+  matchesHistoryFeature,
   signalHistoryToCsv,
   type SignalHistoryFilterConfig,
   type SignalHistoryOutcome,
@@ -73,6 +80,11 @@ function TrajectorySparkline({ points, isWin }: { points: number[]; isWin: boole
 }
 
 export function SignalHistory() {
+  const {user} = useApp();
+  return <SignalHistoryIdentityScope key={user?.emailVerified === true ? user.uid : 'signed-out'} />;
+}
+
+function SignalHistoryIdentityScope() {
   const {
     pinnedSignals,
     executionState,
@@ -88,6 +100,8 @@ export function SignalHistory() {
   const [filters, setFilters] = useState<SignalHistoryFilterConfig>(
     DEFAULT_SIGNAL_HISTORY_FILTERS
   );
+  const [historyNow,setHistoryNow]=useState(()=>Date.now());
+  useEffect(()=>{const timer=window.setInterval(()=>setHistoryNow(Date.now()),15000);return()=>window.clearInterval(timer);},[]);
   const [showAllRows, setShowAllRows] = useState(false);
   const [inspectedRecord, setInspectedRecord] = useState<UnifiedSignalAuditRecord | null>(null);
   const [includeSimulatedBenchmarks, setIncludeSimulatedBenchmarks] = useState(false);
@@ -95,15 +109,17 @@ export function SignalHistory() {
   const [emailHistory, setEmailHistory] = useState<EmailDispatchAudit[]>([]);
 
   const loadDispatchHistory = useCallback(async () => {
+    const identity = auth.currentUser;
+    if (!identity?.emailVerified) {setEmailHistory([]);return;}
     try {
-      const res = await fetch('/api/alerts/history');
-      if (!res.ok) return;
+      const res = await apiFetch('/api/alerts/history', {cache:'no-store'});
+      if (auth.currentUser !== identity) return;
+      if (!res.ok) {setEmailHistory([]);return;}
       const data = await res.json();
-      if (Array.isArray(data.records)) {
-        setEmailHistory(data.records);
-      }
+      if (auth.currentUser !== identity) return;
+      setEmailHistory(Array.isArray(data.records) ? data.records : []);
     } catch {
-      // ignore transient network errors
+      if (auth.currentUser === identity) setEmailHistory([]);
     }
   }, []);
 
@@ -138,10 +154,12 @@ export function SignalHistory() {
   );
 
   const filteredRecords = useMemo(
-    () => filterSignalHistory(allRecords, filters),
-    [allRecords, filters]
+    () => filterSignalHistory(allRecords, filters, historyNow),
+    [allRecords, filters, historyNow]
   );
 
+  const exitCountsBase = useMemo(() => filterSignalHistory(allRecords,{...filters,exitFilter:'ALL'},historyNow),[allRecords,filters,historyNow]);
+  const featureCountsBase = useMemo(() => filterSignalHistory(allRecords,{...filters,featureFilter:'ALL'},historyNow),[allRecords,filters,historyNow]);
   const metrics = useMemo(
     () => computeHistoryPerformanceMetrics(filteredRecords),
     [filteredRecords]
@@ -164,7 +182,8 @@ export function SignalHistory() {
     filters.originGroup === 'ALL' &&
     filters.status === 'ALL' &&
     filters.direction === 'ALL' &&
-    filters.minConfidence === 0;
+    filters.minConfidence === 0 && (filters.timeframeFilter??'ALL')==='ALL' && (filters.ageFilter??'ALL')==='ALL' &&
+    (filters.exitFilter ?? 'ALL') === 'ALL' && (filters.featureFilter ?? 'ALL') === 'ALL';
 
   const handleExportCsv = () => {
     const csv = signalHistoryToCsv(filteredRecords);
@@ -486,6 +505,28 @@ export function SignalHistory() {
           )}
         </div>
 
+        <div className="flex flex-wrap gap-3 text-xs text-slate-300">
+          <label>Analysis timeframe <select value={filters.timeframeFilter??'ALL'} onChange={e=>setFilters(p=>({...p,timeframeFilter:e.target.value as SignalTimeframeFilter}))} className="rounded border border-slate-700 bg-[#0d1323] p-2"><option value="ALL">All</option>{['15m','1h','4h','1d','UNKNOWN'].map(tf=><option key={tf} value={tf}>{tf.toUpperCase()}</option>)}</select></label>
+          <label>Generated / opened age <select value={filters.ageFilter??'ALL'} onChange={e=>setFilters(p=>({...p,ageFilter:e.target.value as SignalAgeFilter}))} className="rounded border border-slate-700 bg-[#0d1323] p-2"><option value="ALL">Any time</option><option value="15M">Last 15m</option><option value="1H">Last 1h</option><option value="24H">Last 24h</option><option value="7D">Last 7 days</option><option value="30D">Last 30 days</option></select></label>
+        </div>
+        <div className="space-y-2" aria-label="Trade result quick filters">
+          <p className="text-[11px] text-slate-400">Exit reason · counts within other active filters. Executed positions and tracked signals are distinct audit records, not a single trade count.</p>
+          <div className="flex flex-wrap gap-2" role="group" aria-label="Exit reason">
+            {(['ALL','ACTIVE','TP','SL','TRAIL_SL','BREAK_EVEN','MANUAL','REVERSAL','EMERGENCY','OTHER'] as const).map(reason=>{
+              const selected=(filters.exitFilter??'ALL')===reason;
+              const count=reason==='ALL'?exitCountsBase.length:exitCountsBase.filter(row=>historyExitReason(row)===reason).length;
+              return <button key={reason} type="button" aria-pressed={selected} data-testid={`history-exit-${reason}`} onClick={()=>setFilters(prev=>({...prev,exitFilter:reason}))} className={`rounded-lg border px-3 py-2 text-xs font-semibold ${selected?'border-blue-400 bg-blue-500/15 text-white':'border-slate-700 text-slate-300'}`}>{reason==='ALL'?'All records':HISTORY_EXIT_LABELS[reason]} <span className="font-mono">({count})</span></button>;
+            })}
+          </div>
+          <div className="flex flex-wrap gap-2" role="group" aria-label="Recorded feature and TP milestone">
+            {(['ALL','HEDGE','TP1','TP2','TP3'] as const).map(feature=>{
+              const selected=(filters.featureFilter??'ALL')===feature;
+              const count=featureCountsBase.filter(row=>matchesHistoryFeature(row,feature)).length;
+              return <button key={feature} type="button" aria-pressed={selected} data-testid={`history-feature-${feature}`} onClick={()=>setFilters(prev=>({...prev,featureFilter:feature}))} className={`rounded-md border px-2.5 py-1.5 text-xs ${selected?'border-blue-400 text-white':'border-slate-700 text-slate-400'}`}>{feature==='ALL'?'All features':feature==='HEDGE'?'Hedge':feature+' reached'} ({count})</button>;
+            })}
+          </div>
+          <p className="text-[10px] text-slate-400">Hedge can overlap any exit. TP milestones are cumulative where recorded; TP1 / TP2 can remain active. Older ambiguous exit reasons are unclassified.</p>
+        </div>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5 text-xs">
           <div>
             <label htmlFor="history-search" className="block text-[11px] text-slate-400 mb-1">
@@ -655,6 +696,7 @@ export function SignalHistory() {
                   <th className="px-3 py-2.5 font-medium text-right whitespace-nowrap">
                     Outcome · P&amp;L
                   </th>
+                  <th className="px-3 py-2.5 font-medium whitespace-nowrap">Exit reason / features</th>
                   <th className="px-3 py-2.5 font-medium whitespace-nowrap">Audit ID / Status</th>
                   <th className="px-4 py-2.5 font-medium text-right whitespace-nowrap">Inspect</th>
                 </tr>
@@ -668,6 +710,7 @@ export function SignalHistory() {
                     <tr key={row.id} className="hover:bg-[#0d1323]/70 transition-colors">
                       <td className="px-4 py-3 text-slate-400 whitespace-nowrap">
                         <div>{row.timestamp}</div>
+                        {row.signalTimeIso&&<SignalTimeMetadata timeframe={row.timeframe} timestamp={row.signalTimeIso} kind={row.origin==='EXECUTED_ORDER'?'Opened':'Generated'}/>}
                         <div className="text-[10px] font-sans text-slate-500">{row.session}</div>
                       </td>
                       <td className="px-3 py-3 font-sans whitespace-nowrap">
@@ -677,7 +720,7 @@ export function SignalHistory() {
                         </div>
                       </td>
                       <td className="px-3 py-3 whitespace-nowrap">
-                        <div className="font-bold text-white">{row.symbol}</div>
+                        <div className="flex items-center gap-2 font-bold text-white"><CoinMark symbol={row.symbol}/>{row.symbol}</div>
                         <span
                           className={`inline-flex items-center gap-0.5 text-[11px] font-bold ${
                             isBuy ? 'text-emerald-400' : 'text-rose-400'
@@ -732,6 +775,12 @@ export function SignalHistory() {
                             ? ` (${row.pnlUsd >= 0 ? '+' : ''}$${row.pnlUsd.toFixed(2)})`
                             : ''}
                         </div>
+                      </td>
+                      <td className="px-3 py-3 font-sans text-xs">
+                        <div className="font-semibold text-slate-200">{HISTORY_EXIT_LABELS[historyExitReason(row)]}</div>
+                        {row.hedge===true&&<div className="text-[10px] text-cyan-300">Hedge</div>}
+                        {row.highestTpHit!==undefined&&row.highestTpHit>0&&<div className="text-[10px] text-slate-400">TP{row.highestTpHit} reached</div>}
+                        {row.exitDetail&&<div className="max-w-[180px] text-[10px] text-slate-400">{row.exitDetail}</div>}
                       </td>
                       <td className="px-3 py-3 font-sans text-xs">
                         <div className="max-w-[180px] truncate font-mono text-slate-200" title={row.id}>{row.id}</div>

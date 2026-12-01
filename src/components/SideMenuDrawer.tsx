@@ -38,6 +38,7 @@ const MENU_ROUTES = [
   { to: '/home', label: 'Public Platform Home', icon: Info, end: false, requiresConsoleRbac: false },
   { to: '/dashboard', label: 'Master Dashboard', icon: LayoutDashboard, end: false, requiresConsoleRbac: false },
   { to: '/signals', label: 'Coordinator & Execution', icon: Radio, end: false, requiresConsoleRbac: false },
+  { to: '/trading-desk', label: 'Trading Desk', icon: Radio, end: false, requiresConsoleRbac: false },
   { to: '/portfolio', label: 'Multi-Asset Portfolio', icon: PieChart, end: false, requiresConsoleRbac: false },
   { to: '/auto-reports', label: 'Auto-Reports (D / W / M)', icon: FileBarChart2, end: false, requiresConsoleRbac: false },
   { to: '/signal-history', label: 'Signal History Audit', icon: History, end: false, requiresConsoleRbac: false },
@@ -62,7 +63,6 @@ const SIDE_MENU_PANEL_TRANSITION = MOTION_120HZ_SPRINGS.drawer;
 export function SideMenuDrawer({ open, onClose }: SideMenuDrawerProps) {
   const {
     executionState,
-    hasSwitchedLiveOnce,
     switchExecutionMode,
     unifiedCapitalLedger,
   } = useApp();
@@ -99,20 +99,20 @@ export function SideMenuDrawer({ open, onClose }: SideMenuDrawerProps) {
   }, [open, onClose]);
 
   const isLive = executionState.mode === 'LIVE';
-  const liveButtonLabel = isLive
-    ? 'Switch to Testnet'
-    : hasSwitchedLiveOnce
-    ? 'Back to Live'
-    : 'Switch to Live';
+  const [returningToTestnet, setReturningToTestnet] = useState(false);
+  const handleReturnToTestnet = async () => {
+    setLiveFeedback(null);
+    setReturningToTestnet(true);
+    try {
+      await switchExecutionMode('TESTNET');
+    } finally {
+      setReturningToTestnet(false);
+    }
+  };
 
   const handleToggleEnvironment = () => {
     setLiveFeedback(null);
-    if (isLive) {
-      switchExecutionMode('TESTNET');
-      setLiveFeedback('Returned cleanly to Binance TESTNET Sandbox.');
-    } else {
-      setLiveModalOpen(true);
-    }
+    if (!isLive) setLiveModalOpen(true);
   };
 
   return (
@@ -389,34 +389,36 @@ export function SideMenuDrawer({ open, onClose }: SideMenuDrawerProps) {
                 </div>
               )}
 
-              <button
-                type="button"
-                data-testid="exclusive-live-toggle-btn"
-                onClick={handleToggleEnvironment}
-                className={`w-full inline-flex items-center justify-center gap-2 rounded-lg px-3.5 py-2.5 text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${
-                  isLive
-                    ? 'border border-emerald-500/50 bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25'
-                    : 'bg-amber-500 text-slate-950 hover:bg-amber-400'
-                }`}
-              >
-                <Zap className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                <span>{liveButtonLabel}</span>
-              </button>
-
-              {isLive ? (
+              <div className="grid grid-cols-2 gap-2" role="group" aria-label="Execution environment">
                 <button
                   type="button"
-                  onClick={() => switchExecutionMode('TESTNET')}
-                  className="w-full inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-700 bg-[#111827] px-3 py-1.5 text-[11px] font-medium text-slate-300 hover:text-white cursor-pointer"
+                  data-testid="exclusive-demo-toggle-btn"
+                  aria-pressed={!isLive}
+                  disabled={!isLive || returningToTestnet}
+                  onClick={() => void handleReturnToTestnet()}
+                  className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-emerald-500/50 bg-emerald-500/15 px-2 py-2.5 text-xs font-bold text-emerald-300 disabled:cursor-default"
                 >
-                  <ShieldCheck className="h-3.5 w-3.5 text-emerald-400" aria-hidden="true" />
-                  <span>Return to Safe Testnet</span>
+                  <FlaskConical className="h-3.5 w-3.5" aria-hidden="true" />
+                  {returningToTestnet ? 'Checking...' : 'Demo / Testnet'}
                 </button>
-              ) : (
-                <p className="text-[10px] leading-snug text-slate-500">
-                  Switching to Live execution requires Email OTP &amp; intent security verification.
-                </p>
-              )}
+                <button
+                  type="button"
+                  data-testid="exclusive-live-toggle-btn"
+                  aria-pressed={isLive}
+                  disabled={isLive || returningToTestnet}
+                  onClick={handleToggleEnvironment}
+                  className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-amber-500/50 bg-amber-500/15 px-2 py-2.5 text-xs font-bold text-amber-300 disabled:cursor-default"
+                >
+                  <Zap className="h-3.5 w-3.5" aria-hidden="true" />
+                  Live
+                </button>
+              </div>
+              <p className="text-[11px] leading-snug text-slate-300">
+                {isLive ? 'Returning to Testnet does not close existing exchange positions. Confirm active environment and review open orders.' : 'Demo / Testnet uses sandbox execution. Live requires Email OTP and server authorization.'}
+              </p>
+              <p className="text-[11px] leading-snug text-slate-400">
+                Separate Paper Trading and exchange-account selection require verified routing and account isolation.
+              </p>
             </div>
             </motion.aside>
           </div>

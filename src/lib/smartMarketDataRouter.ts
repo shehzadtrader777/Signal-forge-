@@ -138,6 +138,18 @@ const DEFAULT_MAX_CACHED_EXCHANGE_AGE_MS = 180_000;
 const DEFAULT_ROUTE_CACHE_TTL_MS = 3_000;
 const MAX_BACKOFF_MS = 5 * 60_000;
 
+function validObservationTime(timestamp: number, now: number): boolean {
+  return Number.isSafeInteger(timestamp) && timestamp > 0 &&
+    Number.isSafeInteger(now) && timestamp <= now;
+}
+
+function validExchangeSnapshot(snapshot: ExchangeFeedSnapshot | null, symbol: string, now: number): boolean {
+  return snapshot !== null && snapshot.symbol === symbol &&
+    (snapshot.source === 'binance_spot' || snapshot.source === 'binance_ws') &&
+    Number.isFinite(snapshot.price) && snapshot.price > 0 &&
+    validObservationTime(snapshot.updatedAtMs, now);
+}
+
 export class SmartMarketDataRouter {
   private readonly getExchangeFeed: (symbol: string) => ExchangeFeedSnapshot | null;
   private readonly getCmcReference: (symbol: string) => CmcReferenceSnapshot | null;
@@ -216,7 +228,9 @@ export class SmartMarketDataRouter {
 
   public invalidateCache(symbol?: string): void {
     if (symbol) {
-      this.routeCache.delete(normalizeCoinGeckoSymbol(symbol));
+      const normalized = normalizeCoinGeckoSymbol(symbol);
+      this.routeCache.delete(normalized + ':reference');
+      this.routeCache.delete(normalized + ':exchange-only');
     } else {
       this.routeCache.clear();
     }
@@ -232,34 +246,38 @@ export class SmartMarketDataRouter {
   ): Promise<RoutedMarketQuote> {
     const symbol = normalizeCoinGeckoSymbol(rawSymbol) || 'BTCUSDT';
     const now = this.nowFn();
+    const allowReference = options.allowReferenceFallback !== false;
+    const cacheKey = symbol + (allowReference ? ':reference' : ':exchange-only');
 
     if (!options.bypassCache) {
-      const cached = this.routeCache.get(symbol);
-      if (cached && now - cached.cachedAtMs < this.routeCacheTtlMs) {
+      const cached = this.routeCache.get(cacheKey);
+      if (cached && now >= cached.cachedAtMs && now - cached.cachedAtMs < this.routeCacheTtlMs &&
+          !cached.quote.executionAllowed && !cached.quote.executableQuote) {
         this.cacheHitsCount += 1;
         return {
           ...cached.quote,
+          dataAgeMs: cached.quote.sourceTimestampIso ? Math.max(0, now - Date.parse(cached.quote.sourceTimestampIso)) : null,
           cachedHit: true,
         };
       }
     }
 
-    const existing = this.inFlightQuotes.get(symbol);
+    const existing = options.bypassCache ? undefined : this.inFlightQuotes.get(cacheKey);
     if (existing) {
       this.coalescedRequestsCount += 1;
       return existing;
     }
 
-    const promise = this.resolveQuoteUncached(symbol, options.allowReferenceFallback !== false)
+    const promise = this.resolveQuoteUncached(symbol, allowReference)
       .then((quote) => {
-        this.routeCache.set(symbol, { quote, cachedAtMs: this.nowFn() });
+        if (!options.bypassCache && !quote.executionAllowed && !quote.executableQuote) this.routeCache.set(cacheKey, { quote, cachedAtMs: this.nowFn() });
         return quote;
       })
       .finally(() => {
-        this.inFlightQuotes.delete(symbol);
+        if (!options.bypassCache) this.inFlightQuotes.delete(cacheKey);
       });
 
-    this.inFlightQuotes.set(symbol, promise);
+    if (!options.bypassCache) this.inFlightQuotes.set(cacheKey, promise);
     return promise;
   }
 
@@ -272,12 +290,7 @@ export class SmartMarketDataRouter {
 
     // 1. Primary executable tier: real Binance exchange feed (WS / REST)
     const exchangeSnap = this.getExchangeFeed(symbol);
-    const hasRealExchangeQuote =
-      exchangeSnap !== null &&
-      (exchangeSnap.source === 'binance_spot' || exchangeSnap.source === 'binance_ws') &&
-      Number.isFinite(exchangeSnap.price) &&
-      exchangeSnap.price > 0 &&
-      exchangeSnap.updatedAtMs > 0;
+    const hasRealExchangeQuote = validExchangeSnapshot(exchangeSnap, symbol, now);
 
     if (hasRealExchangeQuote && exchangeSnap) {
       const ageMs = Math.max(0, now - exchangeSnap.updatedAtMs);
@@ -344,7 +357,7 @@ export class SmartMarketDataRouter {
       if (cgStatus.configured) {
         const cgQuotes = await this.coinGeckoClient.fetchReferenceQuotes([symbol]);
         const cgQuote = cgQuotes[symbol];
-        if (cgQuote && Number.isFinite(cgQuote.priceUsd) && cgQuote.priceUsd > 0) {
+        if (cgQuote && cgQuote.symbol === symbol && Number.isFinite(cgQuote.priceUsd) && cgQuote.priceUsd > 0 && validObservationTime(cgQuote.lastUpdatedAtMs, this.nowFn())) {
           this.fallbackActivationsCount += 1;
           const ageMs = Math.max(0, now - cgQuote.lastUpdatedAtMs);
           return {
@@ -376,7 +389,7 @@ export class SmartMarketDataRouter {
         cmcSnap &&
         cmcSnap.source === 'cmc_api' &&
         Number.isFinite(cmcSnap.priceUsd) &&
-        cmcSnap.priceUsd > 0 &&
+        cmcSnap.priceUsd > 0 && cmcSnap.symbol === symbol && validObservationTime(cmcSnap.updatedAtMs, now) &&
         !this.isProviderInBackoff('coinmarketcap')
       ) {
         this.fallbackActivationsCount += 1;
@@ -436,11 +449,7 @@ export class SmartMarketDataRouter {
     const now = this.nowFn();
     const symbol = normalizeCoinGeckoSymbol(anchorSymbol) || 'BTCUSDT';
     const exchangeSnap = this.getExchangeFeed(symbol);
-    const hasRealExchange =
-      exchangeSnap !== null &&
-      (exchangeSnap.source === 'binance_spot' || exchangeSnap.source === 'binance_ws') &&
-      exchangeSnap.price > 0 &&
-      exchangeSnap.updatedAtMs > 0;
+    const hasRealExchange = validExchangeSnapshot(exchangeSnap, symbol, now);
     const exchangeAgeMs = hasRealExchange && exchangeSnap ? Math.max(0, now - exchangeSnap.updatedAtMs) : null;
     const binanceFresh = hasRealExchange && exchangeAgeMs !== null && exchangeAgeMs <= this.maxExecutableAgeMs;
     const binanceCached =
@@ -448,7 +457,7 @@ export class SmartMarketDataRouter {
 
     const cgDetail = this.coinGeckoClient.getSanitizedStatus();
     const cmcSnap = this.getCmcReference(symbol);
-    const cmcLive = cmcSnap !== null && cmcSnap.source === 'cmc_api' && cmcSnap.priceUsd > 0;
+    const cmcLive = cmcSnap !== null && cmcSnap.source === 'cmc_api' && cmcSnap.symbol === symbol && Number.isFinite(cmcSnap.priceUsd) && cmcSnap.priceUsd > 0 && validObservationTime(cmcSnap.updatedAtMs, now);
 
     const binanceHealth: ProviderHealthEntry = {
       provider: exchangeSnap?.source === 'binance_ws' ? 'binance_spot_ws' : 'binance_spot_rest',

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Activity,
   CheckCircle2,
@@ -20,6 +20,8 @@ import {
 } from '../lib/platformArchitecture';
 import type { OtpProviderReadiness } from '../lib/otpChallenge';
 import { LiveSwitchSecurityModal } from './LiveSwitchSecurityModal';
+import { ScopedAccountPreflightPanel } from './ScopedAccountPreflightPanel';
+import { PublicSpotStreamPanel } from './PublicSpotStreamPanel';
 
 interface ControlCenterResponse {
   ok: boolean;
@@ -29,30 +31,76 @@ interface ControlCenterResponse {
 }
 
 export function ExchangeControlCenter() {
-  const { executionState, hasSwitchedLiveOnce, switchExecutionMode, user } = useApp();
+  const { executionState, switchExecutionMode, refreshExecutionState, user } = useApp();
   const [exchanges, setExchanges] = useState<ExchangeControlProfile[]>([
-    ...DEFAULT_EXCHANGE_CONTROLS,
+    ...DEFAULT_EXCHANGE_CONTROLS.map(ex => ({ ...ex, connectionStatus: 'DEGRADED' as const, paperDemoActive: false, liveTradingEnabled: false, liveCredentialsConfigured: false })),
   ]);
   const [otpProvider, setOtpProvider] = useState<OtpProviderReadiness | null>(null);
   const [loading, setLoading] = useState(true);
+  const [statusVerified, setStatusVerified] = useState(false);
+  const [switching, setSwitching] = useState(false);
   const [savingId, setSavingId] = useState<SupportedExchangeId | null>(null);
   const [feedback, setFeedback] = useState<{ tone: 'ok' | 'warn'; text: string } | null>(null);
   const [liveModalOpen, setLiveModalOpen] = useState(false);
+  const [probeProvider, setProbeProvider] = useState<'BYBIT_WS' | 'OKX_WS'>('BYBIT_WS');
+  const [probeSymbol, setProbeSymbol] = useState('BTCUSDT');
+  const [probeBusy, setProbeBusy] = useState(false);
+  const [probeResult, setProbeResult] = useState<{tone:'ok'|'warn';text:string}|null>(null);
+  const probeGeneration = useRef(0);
+  useEffect(() => {
+    probeGeneration.current += 1;
+    setProbeBusy(false);
+    setProbeResult(null);
+    return () => { probeGeneration.current += 1; };
+  }, [user?.uid]);
+  const runPublicProbe = async () => {
+    const request = ++probeGeneration.current;
+    setProbeBusy(true);
+    setProbeResult(null);
+    try {
+      const res = await apiFetch('/api/market/public-spot/probe', {
+        method:'POST',
+        body:JSON.stringify({provider:probeProvider,symbol:probeSymbol}),
+      });
+      const data = await res.json();
+      if (probeGeneration.current !== request) return;
+      const quote = data.quote;
+      if (res.ok && data.ok === true && data.executionAllowed === false &&
+          quote?.provider === probeProvider && quote.symbol === probeSymbol &&
+          Number.isFinite(quote.priceUsd) && quote.priceUsd > 0 &&
+          Number.isSafeInteger(quote.observedAtMs) && quote.observedAtMs > 0 &&
+          quote.observedAtMs <= 8.64e15) {
+        setProbeResult({tone:'ok',text:`Validated public spot observation: ${quote.symbol} ${quote.priceUsd} USDT at ${new Date(quote.observedAtMs).toISOString()}. Research only; no account or order connection verified.`});
+      } else {
+        const message = res.status === 401 || res.status === 403 ? 'Verified owner authorization required.' :
+          data.code === 'PROBE_DISABLED' ? 'Probe disabled in server configuration.' :
+          data.code === 'TIMEOUT' ? 'No valid ticker received before timeout.' :
+          res.status === 429 ? 'Rate limit reached; retry later.' : 'No verified public observation available.';
+        setProbeResult({tone:'warn',text:message});
+      }
+    } catch {
+      if (probeGeneration.current === request) setProbeResult({tone:'warn',text:'Probe request unavailable. No connection verified.'});
+    } finally {
+      if (probeGeneration.current === request) setProbeBusy(false);
+    }
+  };
 
   const loadControlCenter = useCallback(async () => {
     setLoading(true);
+    setStatusVerified(false);
     try {
       const res = await fetch('/api/exchanges/control-center');
       if (!res.ok) return;
       const data = (await res.json()) as ControlCenterResponse;
       if (data.ok && Array.isArray(data.exchanges)) {
         setExchanges(data.exchanges);
+        setStatusVerified(true);
       }
       if (data.otpProvider) {
         setOtpProvider(data.otpProvider);
       }
     } catch {
-      // keep safe defaults if offline
+      // Existing values are historical until a fresh server response succeeds.
     } finally {
       setLoading(false);
     }
@@ -120,22 +168,15 @@ export function ExchangeControlCenter() {
   };
 
   const isLive = executionState.mode === 'LIVE';
-  const liveButtonLabel = isLive
-    ? 'Switch to Testnet'
-    : hasSwitchedLiveOnce
-    ? 'Back to Live'
-    : 'Switch to Live';
-
-  const handleToggleEnvironment = () => {
+  const handleReturnToDemo = async () => {
     setFeedback(null);
-    if (isLive) {
-      switchExecutionMode('TESTNET');
-      setFeedback({
-        tone: 'ok',
-        text: 'Returned safely to Paper / Testnet sandbox execution.',
-      });
-    } else {
-      setLiveModalOpen(true);
+    setSwitching(true);
+    try {
+      await switchExecutionMode('TESTNET');
+      await refreshExecutionState();
+      await loadControlCenter();
+    } finally {
+      setSwitching(false);
     }
   };
 
@@ -171,19 +212,16 @@ export function ExchangeControlCenter() {
             <span>Sync Status</span>
           </button>
 
-          <button
-            type="button"
-            data-testid="exchange-center-switch-live-btn"
-            onClick={handleToggleEnvironment}
-            className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${
-              isLive
-                ? 'border border-emerald-500/50 bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25'
-                : 'bg-amber-500 text-slate-950 hover:bg-amber-400'
-            }`}
-          >
-            <Zap className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-            <span>{liveButtonLabel}</span>
-          </button>
+          <div role="group" aria-label="Execution environment" className="flex flex-wrap gap-2">
+            <button type="button" data-testid="exchange-center-switch-demo-btn" aria-pressed={!isLive} disabled={!isLive || switching}
+              onClick={() => void handleReturnToDemo()} className="inline-flex items-center gap-2 rounded-lg border border-emerald-500/50 px-4 py-2 text-xs font-bold text-emerald-300 disabled:opacity-60">
+              <FlaskConical className="h-3.5 w-3.5" aria-hidden="true" /> Demo / Testnet
+            </button>
+            <button type="button" data-testid="exchange-center-switch-live-btn" aria-pressed={isLive} disabled={isLive || switching || !statusVerified}
+              onClick={() => setLiveModalOpen(true)} className="inline-flex items-center gap-2 rounded-lg border border-amber-500/50 px-4 py-2 text-xs font-bold text-amber-300 disabled:opacity-60">
+              <Zap className="h-3.5 w-3.5" aria-hidden="true" /> Live
+            </button>
+          </div>
         </div>
       </div>
 
@@ -198,7 +236,7 @@ export function ExchangeControlCenter() {
             )}
             <span className="text-slate-400">Active Environment:</span>
             <span className={isLive ? 'font-bold text-amber-300' : 'font-bold text-emerald-400'}>
-              {isLive ? 'LIVE (Guarded)' : 'PAPER / TESTNET'}
+              {!statusVerified ? 'STATUS UNVERIFIED' : isLive ? 'LIVE (Guarded)' : 'TESTNET (Paper / sandbox)'}
             </span>
           </span>
           <span className="text-slate-700" aria-hidden="true">|</span>
@@ -219,7 +257,7 @@ export function ExchangeControlCenter() {
                 : !otpProvider.resendApiKeyConfigured
                 ? 'RESEND_API_KEY Missing'
                 : otpProvider.customVerifiedSenderConfigured
-                ? 'Verified Domain Ready'
+                ? 'Custom sender configured — delivery unverified'
                 : 'Resend Sandbox Sender'}
             </span>
           </span>
@@ -238,7 +276,7 @@ export function ExchangeControlCenter() {
         </div>
 
         <span className="text-[11px] text-slate-400">
-          Live Trading stays locked until Email OTP, intent confirmation, and safety checks pass.
+          Live Trading requires server release authorization, OTP and safety checks. Switching environments does not close open positions.
         </span>
       </div>
 
@@ -254,6 +292,28 @@ export function ExchangeControlCenter() {
           {feedback.text}
         </div>
       )}
+
+      <section aria-label="Public market connectivity diagnostics" className="mx-5 mt-5 rounded-xl border border-slate-800 bg-[#0d1323] p-4 space-y-3">
+        <h3 className="text-sm font-semibold text-white">Public spot feed diagnostics</h3>
+        <p className="text-xs text-slate-400">Owner-only, one-shot research probe. Does not verify private credentials or enable continuous streaming or orders.</p>
+        <div className="flex flex-wrap items-end gap-3">
+          <label className="text-xs text-slate-300">Provider
+            <select value={probeProvider} disabled={probeBusy} onChange={e=>{setProbeProvider(e.target.value==='OKX_WS'?'OKX_WS':'BYBIT_WS');setProbeResult(null);}} className="ml-2 rounded-md border border-slate-700 bg-[#0a0e1a] p-2 text-white">
+              <option value="BYBIT_WS">Bybit</option><option value="OKX_WS">OKX</option>
+            </select>
+          </label>
+          <label className="text-xs text-slate-300">Pair
+            <select value={probeSymbol} disabled={probeBusy} onChange={e=>{setProbeSymbol(e.target.value);setProbeResult(null);}} className="ml-2 rounded-md border border-slate-700 bg-[#0a0e1a] p-2 text-white">
+              {['BTCUSDT','ETHUSDT','SOLUSDT'].map(symbol=><option key={symbol}>{symbol}</option>)}
+            </select>
+          </label>
+          <button type="button" data-testid="public-spot-probe-btn" disabled={!user || probeBusy} onClick={()=>void runPublicProbe()} className="rounded-md border border-slate-600 px-3 py-2 text-xs font-semibold text-white disabled:opacity-50">{probeBusy?'Testing…':'Test public feed'}</button>
+        </div>
+        {probeResult && <p role="status" className={probeResult.tone==='ok'?'text-xs text-emerald-300':'text-xs text-amber-300'}>{probeResult.text}</p>}
+      </section>
+
+      <PublicSpotStreamPanel key={user?.uid ?? 'guest'} signedIn={Boolean(user?.uid && user.emailVerified)} />
+      <ScopedAccountPreflightPanel key={user?.uid ?? 'guest'} signedIn={Boolean(user?.uid && user.emailVerified)} />
 
       {/* Per-Exchange Control Matrix */}
       <div className="p-5 grid grid-cols-1 gap-4 md:grid-cols-2">
@@ -280,7 +340,7 @@ export function ExchangeControlCenter() {
                     </p>
                   </div>
                   <span className={`font-mono text-[11px] font-semibold ${connColor}`}>
-                    {ex.connectionStatus.replace(/_/g, ' ')}
+                    {!statusVerified ? 'STATUS UNVERIFIED' : ex.connectionStatus === 'CONNECTED' ? 'CREDENTIALS PRESENT — CONNECTION UNVERIFIED' : ex.connectionStatus.replace(/_/g, ' ')}
                   </span>
                 </div>
 
@@ -297,8 +357,8 @@ export function ExchangeControlCenter() {
                           : 'text-slate-500'
                       }`}
                     >
-                      {ex.paperDemoActive
-                        ? 'ACTIVE'
+                      {!statusVerified ? 'UNKNOWN' : ex.paperDemoActive
+                        ? 'MODE REPORTED'
                         : ex.paperDemoAvailable
                         ? 'READY'
                         : 'UNAVAILABLE'}
@@ -311,7 +371,7 @@ export function ExchangeControlCenter() {
                         ex.liveTradingEnabled ? 'text-amber-300' : 'text-slate-400'
                       }`}
                     >
-                      {ex.liveTradingEnabled ? 'LIVE ARMED' : 'DISABLED'}
+                      {!statusVerified ? 'UNKNOWN' : ex.liveTradingEnabled ? 'LIVE MODE REPORTED' : 'DISABLED'}
                     </dd>
                   </div>
                   <div className="rounded-lg border border-slate-800/80 bg-[#0a0e1a] px-2.5 py-2">
@@ -321,7 +381,7 @@ export function ExchangeControlCenter() {
                         ex.liveCredentialsConfigured ? 'text-emerald-400' : 'text-slate-500'
                       }`}
                     >
-                      {ex.liveCredentialsConfigured ? 'CONFIGURED' : 'NOT SET'}
+                      {!statusVerified ? 'UNKNOWN' : ex.liveCredentialsConfigured ? 'CONFIGURED' : 'NOT SET'}
                     </dd>
                   </div>
                 </dl>
@@ -415,7 +475,7 @@ export function ExchangeControlCenter() {
 
                 <button
                   type="button"
-                  disabled={savingId === ex.id}
+                  disabled={savingId === ex.id || !statusVerified}
                   onClick={() => void handleSaveRisk(ex)}
                   className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-[#111827] px-3 py-1.5 text-xs font-semibold text-white hover:border-[#3b82f6] transition-colors cursor-pointer disabled:opacity-60 whitespace-nowrap"
                 >
@@ -431,7 +491,7 @@ export function ExchangeControlCenter() {
       <div className="border-t border-slate-800/80 bg-[#0d1323] px-5 py-2.5 flex items-center gap-2 text-[11px] text-slate-400">
         <ShieldCheck className="h-3.5 w-3.5 text-emerald-400 shrink-0" aria-hidden="true" />
         <span>
-          API credentials are strictly server-side environment variables and are never exposed to the browser or client bundles.
+          API credentials remain server-side. These profiles report configuration, not a verified exchange connection or a user-specific account. Separate account routing is not enabled.
         </span>
       </div>
 

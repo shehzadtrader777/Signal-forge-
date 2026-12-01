@@ -60,6 +60,7 @@ export class FinancialSettlementLedger {
         PRIMARY KEY(environment, venue, account_ref, settlement_id)
       );
       CREATE INDEX IF NOT EXISTS financial_settlements_owner_v2 ON financial_settlements_v2(environment, owner_uid, settled_at_ms);
+      CREATE INDEX IF NOT EXISTS financial_settlements_account_page_v2 ON financial_settlements_v2(environment, venue, account_ref, owner_uid, settled_at_ms DESC, settlement_id DESC);
       `);
     } catch (error) { this.#db.close(); throw error; }
   }
@@ -108,6 +109,48 @@ export class FinancialSettlementLedger {
       if (!Number.isSafeInteger(count)) throw new Error('SETTLEMENT_COUNT_OVERFLOW');
     }
     return { settlementCount: count, realizedPnlMicroUsd: total.toString() };
+  }
+
+  // Only a verified caller UID may be supplied by a trusted server reader.
+  // Account-specific reads deliberately refuse unknown or foreign account bindings.
+  #requireOwnedAccount(uid, environment, venue, accountRef) {
+    const owner = requireId(uid, 'OWNER');
+    requireTestnet(environment);
+    if (!VENUES.has(venue)) throw new Error('UNSUPPORTED_SETTLEMENT_UNIT');
+    const account = requireId(accountRef, 'ACCOUNT');
+    const binding = this.#db.prepare('SELECT owner_uid FROM settlement_accounts_v2 WHERE environment=? AND venue=? AND account_ref=?').get(environment,venue,account);
+    if (!binding || binding.owner_uid !== owner) throw new Error('SETTLEMENT_ACCOUNT_UNAVAILABLE');
+    return {owner,account};
+  }
+
+  readAccountRealizedPnl(uid, environment, venue, accountRef) {
+    const {owner,account} = this.#requireOwnedAccount(uid,environment,venue,accountRef);
+    const query = this.#db.prepare('SELECT amount_micro_usd FROM financial_settlements_v2 WHERE environment=? AND venue=? AND account_ref=? AND owner_uid=?');
+    query.setReadBigInts(true);
+    let total=0n, count=0;
+    for (const row of query.iterate(environment,venue,account,owner)) {
+      total+=row.amount_micro_usd;
+      if (!Number.isSafeInteger(++count)) throw new Error('SETTLEMENT_COUNT_OVERFLOW');
+    }
+    return {settlementCount:count,realizedPnlMicroUsd:total.toString()};
+  }
+
+  // Stable keyset pagination, including multiple settlements at the same timestamp.
+  // Return exact fixed-point amounts and no private exchange credentials or balances.
+  readAccountSettlements(uid, environment, venue, accountRef, {limit=50,before=null}={}) {
+    const {owner,account} = this.#requireOwnedAccount(uid,environment,venue,accountRef);
+    if (!Number.isSafeInteger(limit) || limit<1 || limit>100) throw new Error('INVALID_PAGE_LIMIT');
+    if (before!==null && (!before || !Number.isSafeInteger(before.settledAtMs) || before.settledAtMs<=0 || before.settledAtMs>Date.now()+60000)) throw new Error('INVALID_PAGE_CURSOR');
+    const cursorId=before===null?null:requireId(before.settlementId,'PAGE_CURSOR');
+    const query = this.#db.prepare('SELECT settlement_id,amount_micro_usd,settled_at_ms FROM financial_settlements_v2 WHERE environment=? AND venue=? AND account_ref=? AND owner_uid=?'+(before===null?'':' AND (settled_at_ms<? OR (settled_at_ms=? AND settlement_id<?))')+' ORDER BY settled_at_ms DESC,settlement_id DESC LIMIT ?');
+    query.setReadBigInts(true);
+    const args=[environment,venue,account,owner];
+    if (before!==null) args.push(before.settledAtMs,before.settledAtMs,cursorId);
+    args.push(limit+1);
+    const rows=query.all(...args);
+    const records=rows.slice(0,limit).map(row=>({settlementId:row.settlement_id,realizedPnlMicroUsd:row.amount_micro_usd.toString(),settledAtMs:Number(row.settled_at_ms),environment:'TESTNET',provenance:'VERIFIED_EXCHANGE_SETTLEMENT'}));
+    const last=records.at(-1);
+    return {records,nextCursor:rows.length>limit&&last?{settledAtMs:last.settledAtMs,settlementId:last.settlementId}:null};
   }
 
   close() { this.#db.close(); }

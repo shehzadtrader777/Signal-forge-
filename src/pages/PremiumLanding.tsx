@@ -1,3 +1,5 @@
+import { NewsIntelligencePreview } from '../components/NewsIntelligencePreview';
+import { MarketExpansionRoadmap } from '../components/MarketExpansionRoadmap';
 import { SentinelHero } from '../components/SentinelHero';
 import { ForgeBrandMark } from '../components/ForgeBrandMark';
 import { FooterSocialPreview } from '../components/FooterSocialAndContact';
@@ -26,7 +28,9 @@ export function PremiumLanding() {
           <nav className="neo-toplinks" aria-label="Landing links">
             <a href="#features">Features</a>
             <a href="#workspace">Workspace</a>
-            <a href="#roadmap">Roadmap</a>
+            <Link to="/trading-desk">Trading Desk</Link>
+            <a className="neo-mobile-visible" href="#roadmap">Roadmap</a>
+            <a href="#news-intelligence">News Lab</a>
             <a href="#guide">Super Guide</a>
             <Link className="neo-mobile-visible" to="/pricing">Plans</Link>
             <Link className="neo-pill" to="/login">Login</Link>
@@ -38,10 +42,11 @@ export function PremiumLanding() {
             <div className="neo-hero-copy">
               <p className="neo-eyebrow"><Sparkles size={15} aria-hidden="true" /> INTELLIGENT MARKET WORKSPACE</p>
               <h1 id="neo-hero-title">Read the market.<br /><span>Make clarity your edge.</span></h1>
-              <p className="neo-lead">An organized home for verified signal analysis, thoughtful portfolio insights and transparent paper-to-demo trade comparison. Designed for clarity, not hype.</p>
+              <p className="neo-lead">A crypto-first research workspace for signal analysis, thoughtful portfolio insights and transparent paper-to-demo comparison. Built to expand into new markets without changing your workflow.</p>
               <div className="neo-cta-row">
                 <Link to="/login?mode=signup" className="neo-btn neo-btn-primary">Get Started <MoveRight size={17} aria-hidden="true" /></Link>
                 <Link to="/login" className="neo-btn neo-btn-secondary">Login <ArrowUpRight size={16} aria-hidden="true" /></Link>
+                <Link to="/trading-desk" data-testid="landing-trading-desk" className="neo-btn neo-btn-secondary">Trading Desk <ArrowUpRight size={16} aria-hidden="true" /></Link>
               </div>
               <p className="neo-smallprint"><ShieldCheck size={15} aria-hidden="true" /> Paper-first by design. Live trading is locked until separately authorized and verified.</p>
             </div>
@@ -52,7 +57,7 @@ export function PremiumLanding() {
                 <div className="neo-preview-top"><div><p className="neo-eyebrow">AT A GLANCE</p><h2>Markets, organized.</h2></div><BarChart3 size={25} aria-hidden="true" /></div>
                 <div className="neo-preview-metrics">
                   <div><p>Signals</p><strong>One unified view</strong><small>By confidence & strategy</small></div>
-                  <div><p>Trading modes</p><strong>3 separate ledgers</strong><small>Paper · Demo · Live</small></div>
+                  <div><p>Trading modes</p><strong>Mode separation</strong><small>Paper · Demo · Live</small></div>
                 </div>
                 <div className="neo-preview-bars" aria-hidden="true"><i style={{height:'38%'}}/><i style={{height:'65%'}}/><i style={{height:'53%'}}/><i style={{height:'81%'}}/><i style={{height:'73%'}}/><i style={{height:'95%'}}/><i style={{height:'60%'}}/><i style={{height:'78%'}}/><i style={{height:'69%'}}/><i style={{height:'89%'}}/><i style={{height:'62%'}}/><i style={{height:'76%'}}/></div>
                 <p className="neo-micro-note">Visual illustration only — no fabricated market prices or performance.</p>
@@ -67,7 +72,7 @@ export function PremiumLanding() {
               {[
                 {icon: <Blocks size={23}/>,title:'Customizable widgets',text:'Arrange your market, signals and portfolio workspace around your own workflow.'},
                 {icon: <Activity size={23}/>,title:'Clear market analytics',text:'Inspect data freshness, timeframe and provenance before acting on any signal.'},
-                {icon: <Wallet size={23}/>,title:'Transparent portfolios',text:'Keep simulated, sandbox and real financial outcomes separate and clearly labeled.'},
+                {icon: <Wallet size={23}/>,title:'Transparent portfolios',text:'Keep simulated and sandbox financial outcomes distinct. Real-money execution remains locked.'},
                 {icon: <SlidersHorizontal size={23}/>,title:'Signal quick view',text:'Open an in-page smart chart for each signal, with entry, stop and target context.'},
                 {icon: <Palette size={23}/>,title:'Personal themes',text:'Choose refined, readable workspaces with soft depth and accessible contrast.'},
                 {icon: <ShieldCheck size={23}/>,title:'Security first',text:'Verified authentication, protected data and safety gates take priority over automation.'},
@@ -75,22 +80,8 @@ export function PremiumLanding() {
             </div>
           </section>
 
-          <section id="roadmap" className="mx-auto max-w-6xl py-16 sm:py-24" aria-labelledby="roadmap-title">
-            <p className="text-xs font-bold uppercase tracking-[0.22em] text-blue-700">Product journey</p>
-            <h2 id="roadmap-title" className="mt-3 text-3xl font-bold tracking-tight text-slate-900 sm:text-4xl">Built in clear, verifiable stages.</h2>
-            <p className="mt-4 max-w-2xl text-slate-600">Planned capabilities are not presented as released features. Milestones advance only after review, security checks and testing.</p>
-            <div className="mt-8 grid gap-4 md:grid-cols-3">
-              {[
-                { step: '01', title: 'Premium foundation', detail: 'Landing experience, customizable workspaces and accessible navigation. Refinement and quality checks ongoing.', status: 'In development' },
-                { step: '02', title: 'Guided research', detail: 'Smart chart workflows, clear signal explanations and read-only user education. AI-powered conversation requires separate integration.', status: 'In development' },
-                { step: '03', title: 'Verified readiness', detail: 'Mode isolation, account-level authorization, security reviews and proof-backed release gates before any live operations.', status: 'Not released' },
-              ].map(item => <article key={item.step} className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
-                <span className="text-xs font-bold tracking-wider text-blue-700">{item.step} · {item.status}</span>
-                <h3 className="mt-4 text-lg font-semibold text-slate-900">{item.title}</h3>
-                <p className="mt-2 text-sm leading-7 text-slate-600">{item.detail}</p>
-              </article>)}
-            </div>
-          </section>
+          <MarketExpansionRoadmap />
+          <NewsIntelligencePreview />
 
           <GuideOnlyAssistant />
 

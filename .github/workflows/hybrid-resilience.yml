@@ -2,9 +2,9 @@ name: Signal Forge Hybrid Runtime & Container Resilience
 
 on:
   pull_request:
-    branches: [main, master]
+    branches: [main, master, reconciliation/studio-2026-11-27]
   push:
-    branches: [feature/ai-studio-source-migration, integration/studio-react-stability-2026-11-27, reconciliation/studio-2026-11-27, design/demo-review-2026-11-29]
+    branches: [feature/ai-studio-source-migration, integration/studio-react-stability-2026-11-27, reconciliation/studio-2026-11-27, design/demo-review-2026-11-29, design/pricing-execution-provider-review-2026-11-29]
   workflow_dispatch:
 
 concurrency:

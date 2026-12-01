@@ -97,17 +97,60 @@ export async function apiFetch(input: string, init: RequestInit = {}): Promise<R
     if (isMutating && !headers.has('Content-Type') && typeof init.body === 'string') headers.set('Content-Type', 'application/json');
     return headers;
   };
-  let fbToken = await getFirebaseIdTokenLazy(false);
-  let token = await ensureOperatorSessionToken(false, fbToken);
-  if (fbToken && fbToken !== await getFirebaseIdTokenLazy(false)) throw new Error('AUTH_IDENTITY_CHANGED');
-  let res = await fetch(input, { ...init, credentials: fbToken ? 'same-origin' : 'omit', redirect: 'error', headers: makeHeaders(token, fbToken) });
-  if (res.status === 401 && fbToken && !isMutating) {
-    clearCachedOperatorSession();
-    fbToken = await getFirebaseIdTokenLazy(true);
-    token = await ensureOperatorSessionToken(true, fbToken);
-    if (fbToken && fbToken === await getFirebaseIdTokenLazy(false)) {
-      res = await fetch(input, { ...init, credentials: 'same-origin', redirect: 'error', headers: makeHeaders(token, fbToken) });
+  const firebase = await import('./firebase').catch(() => null);
+  return runIdentityBoundApiRequest({
+    getIdentity: () => firebase?.auth.currentUser ?? null,
+    getToken: (forceRefresh) => firebase?.getCurrentFirebaseIdToken(forceRefresh) ?? Promise.resolve(null),
+    getSession: ensureOperatorSessionToken,
+    clearSession: clearCachedOperatorSession,
+    send: (sessionToken, firebaseIdToken) => fetch(input, {
+      ...init,
+      cache: 'no-store',
+      credentials: firebaseIdToken ? 'same-origin' : 'omit',
+      redirect: 'error',
+      headers: makeHeaders(sessionToken, firebaseIdToken),
+    }),
+    isMutating,
+  });
+}
+
+/** Bind the complete request and any safe retry to the original Firebase User object.
+ * Never retry under a newly signed-in identity, nor return a response whose
+ * request identity changed while awaiting headers. Consumers must still guard
+ * asynchronous response-body parsing and state updates after this function returns.
+ */
+interface IdentityBoundRequest {
+  getIdentity: () => object | null;
+  getToken: (forceRefresh: boolean) => Promise<string | null>;
+  getSession: (forceRefresh: boolean, token: string | null) => Promise<string | null>;
+  clearSession: () => void;
+  send: (session: string | null, token: string | null) => Promise<Response>;
+  isMutating: boolean;
+}
+export async function runIdentityBoundApiRequest(options: IdentityBoundRequest): Promise<Response> {
+  const identity = options.getIdentity();
+  const assertCurrent = () => {
+    if (options.getIdentity() !== identity) throw new Error('AUTH_IDENTITY_CHANGED');
+  };
+  const send = async (forceRefresh: boolean) => {
+    assertCurrent();
+    const token = await options.getToken(forceRefresh);
+    assertCurrent();
+    if (identity !== null && !token) throw new Error('AUTH_TOKEN_UNAVAILABLE');
+    if (identity === null && token !== null) throw new Error('AUTH_IDENTITY_CHANGED');
+    const session = await options.getSession(forceRefresh, token);
+    assertCurrent();
+    const response = await options.send(session, token);
+    if (options.getIdentity() !== identity) {
+      void response.body?.cancel().catch(() => undefined);
+      throw new Error('AUTH_IDENTITY_CHANGED');
     }
-  }
-  return res;
+    return response;
+  };
+  const response = await send(false);
+  if (response.status !== 401 || identity === null || options.isMutating) return response;
+  assertCurrent();
+  void response.body?.cancel().catch(() => undefined);
+  options.clearSession();
+  return send(true);
 }

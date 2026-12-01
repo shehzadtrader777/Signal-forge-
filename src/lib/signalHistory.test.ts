@@ -157,3 +157,29 @@ describe('Signal History Audit Trail & Performance Attribution', () => {
     assert.ok(csv.includes('ETHUSDT'));
   });
 });
+
+it('filters actual exit reason independently of outcome and hedge feature; legacy ambiguous records stay unclassified',()=>{
+ const positions:SandboxPosition[]=[
+   {...SAMPLE_POSITION_CLOSED,id:'tp',recordedCloseReason:'TP'},
+   {...SAMPLE_POSITION_CLOSED,id:'trail',recordedCloseReason:'TRAIL_SL',hedgeEntry:true},
+   {...SAMPLE_POSITION_CLOSED,id:'legacy'},
+   {...SAMPLE_POSITION_CLOSED,id:'active',status:'OPEN',hedgeEntry:true},
+   {...SAMPLE_POSITION_CLOSED,id:'stop',status:'CLOSED_TRAIL_SL',recordedCloseReason:'SL',pnlUsd:-10},
+ ];
+ const records=buildUnifiedSignalHistory({positions,pinnedSignals:[SAMPLE_PINNED_LOSS],includeHistoricalBenchmarks:false});
+ const filtered=(exitFilter:NonNullable<typeof DEFAULT_SIGNAL_HISTORY_FILTERS.exitFilter>,featureFilter:NonNullable<typeof DEFAULT_SIGNAL_HISTORY_FILTERS.featureFilter>='ALL')=>filterSignalHistory(records,{...DEFAULT_SIGNAL_HISTORY_FILTERS,exitFilter,featureFilter});
+ assert.deepEqual(filtered('TP').map(r=>r.id),['exec_tp']);
+ assert.deepEqual(filtered('TRAIL_SL','HEDGE').map(r=>r.id),['exec_trail']);
+ assert.deepEqual(filtered('ACTIVE','HEDGE').map(r=>r.id),['exec_active']);
+ assert.equal(filtered('OTHER').length,1);
+ assert.equal(filtered('SL').length,2);
+ assert.equal(filtered('ALL','HEDGE').length,2);
+ assert.match(signalHistoryToCsv(filtered('TRAIL_SL')),/TRAIL_SL,YES/);
+});
+it('partial TP milestones remain active and are independently filterable',()=>{
+ const p={...SAMPLE_PINNED_LOSS,status:'TP2_HIT' as const,highestTpHit:2 as const};
+ const records=buildUnifiedSignalHistory({pinnedSignals:[p],includeHistoricalBenchmarks:false});
+ assert.equal(filterSignalHistory(records,{...DEFAULT_SIGNAL_HISTORY_FILTERS,exitFilter:'ACTIVE',featureFilter:'TP2'}).length,1);
+ assert.equal(filterSignalHistory(records,{...DEFAULT_SIGNAL_HISTORY_FILTERS,exitFilter:'TP'}).length,0);
+ assert.equal(filterSignalHistory(records,{...DEFAULT_SIGNAL_HISTORY_FILTERS,featureFilter:'TP3'}).length,0);
+});
