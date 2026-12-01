@@ -94,6 +94,7 @@ jobs:
       - name: Verify native runner architecture
         env:
           EXPECTED_ARCH: ${{ matrix.arch }}
-        run: node -e 'if (process.arch !== process.env.EXPECTED_ARCH) throw new Error(`Expected ${process.env.EXPECTED_ARCH}, got ${process.arch}`); console.log(`Native architecture: ${process.arch}`)'
+        run: |
+          node -e 'if (process.arch !== process.env.EXPECTED_ARCH) throw new Error(`Expected ${process.env.EXPECTED_ARCH}, got ${process.arch}`); console.log(`Native architecture: ${process.arch}`)'
       - name: Verify cross-host FillModel & vector digest
         run: node --import tsx --test src/lib/fillModel.test.ts
