@@ -1,3 +1,5 @@
+import { matchesSignalTimeframe, matchesSignalAge, type SignalTimeframeFilter, type SignalAgeFilter } from './signalTimeMetadata';
+import { classifyPositionHistory, classifyPinnedHistory, classifyBacktestHistory, type HistoryExitReason } from './historyExitClassification';
 import {
   getGlobalPastSignalsHistory,
   runBacktestSimulation,
@@ -21,6 +23,7 @@ export type SignalHistoryOutcome = 'WIN' | 'LOSS' | 'ACTIVE';
 export interface UnifiedSignalAuditRecord {
   id: string;
   timestamp: string;
+  signalTimeIso?: string;
   symbol: string;
   coinName: string;
   direction: 'BUY' | 'SELL';
@@ -32,6 +35,7 @@ export interface UnifiedSignalAuditRecord {
   exitOrMarkPrice: number;
   stopLoss: number;
   takeProfit: number;
+  takeProfits?: [number,number,number];
   confidence: number;
   riskRewardRatio: number;
   status: SignalHistoryOutcome;
@@ -41,6 +45,10 @@ export interface UnifiedSignalAuditRecord {
   skepticVerdict?: string;
   retestStatus?: string;
   snapshotPoints?: number[];
+  exitReason?: HistoryExitReason;
+  hedge?: boolean;
+  exitDetail?: string;
+  highestTpHit?: 0 | 1 | 2 | 3;
 }
 
 export interface SignalHistoryFilterConfig {
@@ -49,6 +57,10 @@ export interface SignalHistoryFilterConfig {
   status: 'ALL' | SignalHistoryOutcome;
   direction: 'ALL' | 'BUY' | 'SELL';
   minConfidence: number;
+  timeframeFilter?: SignalTimeframeFilter;
+  ageFilter?: SignalAgeFilter;
+  exitFilter?: 'ALL' | HistoryExitReason;
+  featureFilter?: 'ALL' | 'HEDGE' | 'TP1' | 'TP2' | 'TP3';
 }
 
 export const DEFAULT_SIGNAL_HISTORY_FILTERS: SignalHistoryFilterConfig = {
@@ -57,6 +69,10 @@ export const DEFAULT_SIGNAL_HISTORY_FILTERS: SignalHistoryFilterConfig = {
   status: 'ALL',
   direction: 'ALL',
   minConfidence: 0,
+  timeframeFilter: 'ALL',
+  ageFilter: 'ALL',
+  exitFilter: 'ALL',
+  featureFilter: 'ALL',
 };
 
 export interface HistoryPerformanceSummary {
@@ -131,6 +147,8 @@ function fromBacktestRecord(rec: HistoricalSignalRecord): UnifiedSignalAuditReco
     pnlPercent: rec.profitPercent,
     retestStatus: rec.retestStatus,
     snapshotPoints: rec.snapshotPoints,
+    exitReason: classifyBacktestHistory(rec.exitReason),
+    hedge: false,
   };
 }
 
@@ -157,6 +175,7 @@ export function buildUnifiedSignalHistory(input: {
   tickers?: Record<string, TickerSnapshot>;
   backtestRecords?: HistoricalSignalRecord[];
   includeCrossStrategyBenchmarks?: boolean;
+  includeHistoricalBenchmarks?: boolean; // false for genuine observed-only audit mode
 }): UnifiedSignalAuditRecord[] {
   const records: UnifiedSignalAuditRecord[] = [];
   const seenIds = new Set<string>();
@@ -204,6 +223,7 @@ export function buildUnifiedSignalHistory(input: {
     pushUnique({
       id: `exec_${pos.id}`,
       timestamp: formatIsoCompact(pos.closedAt || pos.openedAt),
+      signalTimeIso: pos.openedAt,
       symbol: pos.symbol,
       coinName: findCoinName(pos.symbol),
       direction: pos.direction,
@@ -213,11 +233,12 @@ export function buildUnifiedSignalHistory(input: {
           ? `Executed Futures (${pos.leverage ?? 1}x)`
           : 'Executed Spot (1x)',
       session: pos.mode,
-      timeframe: 'LIVE',
+      timeframe: 'UNKNOWN',
       entryPrice: pos.entryPrice,
       exitOrMarkPrice: markPrice,
       stopLoss: pos.trailingStopLoss,
       takeProfit: pos.takeProfits[2],
+      takeProfits: [...pos.takeProfits] as [number,number,number],
       confidence: 88,
       riskRewardRatio: rr > 0 ? rr : 3.0,
       status: outcome,
@@ -225,7 +246,8 @@ export function buildUnifiedSignalHistory(input: {
       pnlPercent: pnlPct,
       pnlUsd,
       skepticVerdict: pos.skepticVerdict,
-      retestStatus: `ATR Trail SL · ${pos.status.replace('CLOSED_', '')}`,
+      retestStatus: pos.status.replace('CLOSED_', ''),
+      ...classifyPositionHistory(pos),
     });
   }
 
@@ -252,23 +274,28 @@ export function buildUnifiedSignalHistory(input: {
     pushUnique({
       id: `pin_${sig.id}_${sig.symbol}`,
       timestamp: formatIsoCompact(pin.resolvedAt || pin.pinnedAt),
+      signalTimeIso: sig.generatedAt,
       symbol: sig.symbol,
       coinName: sig.coinName,
       direction: sig.direction,
       origin: 'LIVE_PINNED',
       moduleLabel: sig.smc ? 'Live SMC · Pinned' : 'Live AI Engine · Pinned',
       session: sig.smc?.sessionStatus.session || 'Live 24/7',
-      timeframe: 'LIVE',
+      timeframe: sig.analysisTimeframe ?? 'UNKNOWN',
       entryPrice: sig.entryPrice,
       exitOrMarkPrice: exitOrMark,
       stopLoss: pin.trailingStopLoss,
       takeProfit: sig.takeProfits[2],
+      takeProfits: [...sig.takeProfits] as [number,number,number],
       confidence: sig.confidence,
       riskRewardRatio: rr,
       status: outcome,
       pnlR: Number(rMult.toFixed(2)),
       pnlPercent: pct,
       retestStatus: `${pin.status} · ${sig.indicators.pattern}`,
+      exitReason: classifyPinnedHistory(pin),
+      highestTpHit: pin.highestTpHit,
+      hedge: false,
     });
   }
 
@@ -277,7 +304,7 @@ export function buildUnifiedSignalHistory(input: {
     for (const r of input.backtestRecords) {
       pushUnique(fromBacktestRecord(r));
     }
-  } else {
+  } else if (input.includeHistoricalBenchmarks !== false) {
     for (const r of getGlobalPastSignalsHistory()) {
       pushUnique(fromBacktestRecord(r));
     }
@@ -307,15 +334,29 @@ export function buildUnifiedSignalHistory(input: {
   });
 }
 
+export function historyExitReason(record: UnifiedSignalAuditRecord): HistoryExitReason {
+  return record.status === 'ACTIVE' ? 'ACTIVE' : record.exitReason && record.exitReason !== 'ACTIVE' ? record.exitReason : 'OTHER';
+}
+export function matchesHistoryFeature(record: UnifiedSignalAuditRecord, feature: NonNullable<SignalHistoryFilterConfig['featureFilter']>): boolean {
+  if(feature==='ALL')return true;
+  if(feature==='HEDGE')return record.hedge===true;
+  return (record.highestTpHit ?? 0) >= (feature==='TP1'?1:feature==='TP2'?2:3);
+}
+
 export function filterSignalHistory(
   records: UnifiedSignalAuditRecord[],
-  filters: SignalHistoryFilterConfig
+  filters: SignalHistoryFilterConfig,
+  now=Date.now()
 ): UnifiedSignalAuditRecord[] {
   const q = filters.search.trim().toLowerCase();
   return records.filter((rec) => {
+    if (!matchesSignalTimeframe(rec.timeframe,filters.timeframeFilter)) return false;
+    if (!matchesSignalAge(rec.signalTimeIso,filters.ageFilter,now)) return false;
     if (rec.confidence < filters.minConfidence) return false;
     if (filters.direction !== 'ALL' && rec.direction !== filters.direction) return false;
     if (filters.status !== 'ALL' && rec.status !== filters.status) return false;
+    if (filters.exitFilter && filters.exitFilter !== 'ALL' && historyExitReason(rec) !== filters.exitFilter) return false;
+    if (filters.featureFilter && filters.featureFilter !== 'ALL' && !matchesHistoryFeature(rec, filters.featureFilter)) return false;
 
     if (filters.originGroup === 'LIVE_ONLY') {
       if (rec.origin !== 'EXECUTED_ORDER' && rec.origin !== 'LIVE_PINNED') return false;
@@ -542,6 +583,11 @@ export function signalHistoryToCsv(records: UnifiedSignalAuditRecord[]): string 
     'Outcome',
     'NetR',
     'ProfitPercent',
+    'ExitReason',
+    'Hedge',
+    'HighestRecordedTP',
+    'RecordOrigin',
+    'SignalGeneratedOrOpenedUTC',
   ].join(',');
 
   const lines = records.map((r) =>
@@ -561,6 +607,11 @@ export function signalHistoryToCsv(records: UnifiedSignalAuditRecord[]): string 
       r.status,
       r.pnlR,
       r.pnlPercent,
+      historyExitReason(r),
+      r.hedge === true ? 'YES' : 'NOT_RECORDED',
+      r.highestTpHit ?? '',
+      r.origin,
+      r.signalTimeIso ?? '',
     ].join(',')
   );
 

@@ -167,6 +167,12 @@ test('parseTelegramWebhookUpdate extracts private commands and masks sensitive s
   assert.equal(parsed.command, '/audit');
   assert.equal(parsed.senderLabel, '@dev_ops');
 
-  assert.equal(maskTelegramToken('9234683930:AAHXMxACmvVzeHtpQWxeNDRR1CCHuq4cWzA'), '923468...cWzA');
+  assert.equal(maskTelegramToken('222222222:' + 'X'.repeat(35)), '222222...XXXX');
   assert.equal(maskChatId('-1008928895086'), '-100***086');
+});
+
+test('private audit command authorization requires the explicitly configured developer chat',async()=>{
+ const {isConfiguredDeveloperChat}=await import('./telegramStreams');
+ assert.equal(isConfiguredDeveloperChat('123456','private','123456','-100123456'),true);
+ for(const [chat,type,configured,pub] of [['654321','private','123456','-100123456'],['123456','group','123456','-100123456'],['123456','private','','-100123456'],['123456','private','123456','123456'],['-123456','private','-123456',''],[123456,'private','123456','']])assert.equal(isConfiguredDeveloperChat(chat,type,configured,pub),false);
 });

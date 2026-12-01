@@ -1,0 +1,26 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+
+const read = (path: string) => readFileSync(path, 'utf8');
+
+test('pricing remains a public preview, with explicit browsing and shared themes', () => {
+  const source = read('src/pages/PlansPreview.tsx');
+  assert.match(source, /signal-forge-public-theme/);
+  assert.match(source, /aria-label="Previous plan"/);
+  assert.match(source, /aria-label="Next plan"/);
+  assert.match(source, /prefers-reduced-motion/);
+  assert.match(source, /Pricing pending/);
+  assert.match(source, /Nothing here initiates a purchase/);
+  assert.doesNotMatch(source, /apiFetch\(|fetch\(/);
+});
+
+test('sidebar offers explicit sandbox/live controls and preserves security modal', () => {
+  const source = read('src/components/SideMenuDrawer.tsx');
+  assert.match(source, /data-testid="exclusive-demo-toggle-btn"/);
+  assert.match(source, /data-testid="exclusive-live-toggle-btn"/);
+  assert.match(source, /switchExecutionMode\('TESTNET'\)/);
+  assert.match(source, /<LiveSwitchSecurityModal/);
+  assert.doesNotMatch(source, /switchExecutionMode\('LIVE'\)/);
+  assert.match(source, /does not close existing exchange positions/);
+});

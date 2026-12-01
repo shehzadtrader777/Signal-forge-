@@ -13,10 +13,12 @@
 }
 
 @layer base {
-  html {
+  html,
+  body {
     background-color: #050914;
     color: #f1f5f9;
     font-family: var(--font-sans);
+    overflow-x: clip;
   }
 
   h1, h2, h3, .font-display {
@@ -64,8 +66,6 @@
   inset: 0;
   z-index: -1;
   pointer-events: none;
-  transform: translateZ(0);
-  will-change: transform;
   background-image:
     radial-gradient(ellipse 80% 45% at 50% -10%, rgba(6, 182, 212, 0.11), transparent 70%),
     linear-gradient(to right, rgba(6, 182, 212, 0.045) 1px, transparent 1px),
@@ -170,6 +170,18 @@
   }
 }
 
+/* Mobile & coarse-pointer GPU/battery optimization: disable infinite decorative sweeps while keeping visual identity intact */
+@media (max-width: 767px), (pointer: coarse) {
+  .cyber-stream-rail::after,
+  .cyber-ai-wave {
+    animation: none;
+    will-change: auto;
+  }
+  .cyber-stream-rail::after {
+    display: none;
+  }
+}
+
 /* Custom sleek dark scrollbar */
 ::-webkit-scrollbar {
   width: 6px;
@@ -188,3 +200,40 @@
 ::-webkit-scrollbar-thumb:hover {
   background: #06b6d4;
 }
+
+/* Shared interaction cues: no layout shift, no continuous animation, no change to action semantics. */
+@layer base {
+  :where(button:not(:disabled):not([aria-disabled="true"]),a[href],select:not(:disabled),[role="button"]:not([aria-disabled="true"])):focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+  :where(button:disabled,[aria-disabled="true"]) { cursor: not-allowed; }
+  :where(button:not(:disabled):not([aria-disabled="true"]),[role="button"]:not([aria-disabled="true"])):active { outline: 2px solid currentColor; outline-offset: 1px; }
+  @media (hover:hover) and (pointer:fine) {
+    :where(button:not(:disabled):not([aria-disabled="true"]),[role="button"]:not([aria-disabled="true"])):hover { outline: 1px solid currentColor; outline-offset: 2px; }
+    :where(a[href]):hover { text-decoration-thickness: 2px; text-underline-offset: 3px; }
+  }
+  :where([role="tab"][aria-selected="true"],button[aria-pressed="true"],a[aria-current="page"]) { text-decoration: underline; text-underline-offset: 4px; }
+}
+
+/* Brand geometry is shared; surface-aware colors are inherited without runtime theme hooks. */
+.forge-brand-mark{--brand-surface:#15191f;--brand-rim:#a8adb7;--brand-ink:#f5f1ea;--brand-trace:#d2a66a;display:inline-block;flex-shrink:0;vertical-align:middle}
+.forge-brand-surface{fill:var(--brand-surface)}
+.forge-brand-rim{stroke:var(--brand-rim)}
+.forge-brand-ink{stroke:var(--brand-ink)}
+.forge-brand-trace{stroke:var(--brand-trace)}
+[data-design-variant="CYBER_AI"] .forge-brand-mark{--brand-surface:#101820;--brand-rim:#a8b8c3;--brand-trace:#80d2d4}
+[data-design-variant="INSTITUTIONAL_SLATE"] .forge-brand-mark{--brand-surface:#20252c;--brand-rim:#aeb8c3;--brand-trace:#d2a66a}
+[data-design-variant="HIGH_CONTRAST_TERMINAL"] .forge-brand-mark{--brand-surface:#121212;--brand-rim:#e2e8f0;--brand-trace:#d2f4a2}
+.neo-page .forge-brand-mark{--brand-surface:var(--neo-surface,#222426);--brand-rim:#b5aca0;--brand-ink:var(--neo-ink,#f6f1e9);--brand-trace:var(--neo-accent,#d2a66a)}
+.neo-page[data-neo-theme="light"] .forge-brand-mark{--brand-rim:#70675c;--brand-trace:#83592e}
+.neo-workspace .forge-brand-mark{--brand-surface:var(--n-surface);--brand-rim:var(--n-sub);--brand-ink:var(--n-text);--brand-trace:var(--n-accent)}
+@media(forced-colors:active){.forge-brand-mark{--brand-surface:Canvas!important;--brand-rim:CanvasText!important;--brand-ink:CanvasText!important;--brand-trace:Highlight!important}}
+
+/* One-shot brand intro; never run a permanent animation loop. */
+.forge-brand-mark .forge-abstract-outer,.forge-brand-mark .forge-abstract-core{transition:transform 180ms ease;transform-box:fill-box;transform-origin:center}
+@media (hover:hover) and (prefers-reduced-motion:no-preference){.forge-brand-mark:hover .forge-abstract-outer{transform:translateY(-2px)}.forge-brand-mark:hover .forge-abstract-core{transform:translateY(2px)}}
+@media (prefers-reduced-motion:no-preference){
+  .forge-brand-intro .forge-abstract-outer{animation:forge-assemble-upper 650ms cubic-bezier(.2,.75,.3,1) backwards}
+  .forge-brand-intro .forge-abstract-core{animation:forge-assemble-lower 650ms cubic-bezier(.2,.75,.3,1) backwards}
+}
+@keyframes forge-assemble-upper{from{opacity:0;transform:translateY(-7px) scale(.95)}to{opacity:1;transform:translate(0,0)}}
+@keyframes forge-assemble-lower{from{opacity:0;transform:translateY(9px) scale(.7)}to{opacity:1;transform:translate(0,0)}}
+@media(prefers-reduced-motion:reduce){.forge-brand-mark .forge-abstract-outer,.forge-brand-mark .forge-abstract-core{animation:none!important;transition:none!important}}

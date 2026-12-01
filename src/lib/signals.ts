@@ -1,3 +1,4 @@
+import { inferSignalTimeframe } from './signalTimeMetadata';
 import {
   type AccumulationPhase,
   type Candle,
@@ -79,6 +80,7 @@ export interface TradingSignal {
   smc?: SmcAgentAnalysis;
   reason: string;
   generatedAt: string;
+  analysisTimeframe?: import('./marketData').Timeframe;
   isTopGainer?: boolean;
   gainerRank?: number;
   change24hPercent?: number;
@@ -710,6 +712,7 @@ export function buildSignalForCoin(
     smc,
     reason,
     generatedAt: new Date().toISOString(),
+    analysisTimeframe: inferSignalTimeframe(candles),
     ...(gainerInfo
       ? {
           isTopGainer: true,

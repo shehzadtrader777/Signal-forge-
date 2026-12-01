@@ -1,3 +1,4 @@
+import { inferSignalTimeframe } from './signalTimeMetadata';
 import {
   TRACKED_COINS,
   generateDeterministicCandles,
@@ -99,6 +100,8 @@ export interface MasterPatternTelemetry {
 
 export interface MasterCoordinatorSetup {
   id: string;
+  analysisTimeframe?: Timeframe;
+  evaluatedAt?: string;
   symbol: string;
   coinName: string;
   direction: 'BUY' | 'SELL';
@@ -339,7 +342,7 @@ export function buildMasterCoordinatorSetups(
   const registerSetup = (setup: MasterCoordinatorSetup) => {
     if (seenPlanKeys.has(setup.id)) return;
     seenPlanKeys.add(setup.id);
-    setups.push(setup);
+    setups.push({...setup,analysisTimeframe:inferSignalTimeframe(input.candlesMap[setup.symbol]??[]),evaluatedAt:Number.isFinite(evalSec)&&Math.abs(evalSec*1000)<=8.64e15?new Date(evalSec*1000).toISOString():undefined});
   };
 
   // Integrate AI Engine plans
