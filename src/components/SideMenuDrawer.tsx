@@ -38,6 +38,7 @@ const MENU_ROUTES = [
   { to: '/home', label: 'Public Platform Home', icon: Info, end: false, requiresConsoleRbac: false },
   { to: '/dashboard', label: 'Master Dashboard', icon: LayoutDashboard, end: false, requiresConsoleRbac: false },
   { to: '/signals', label: 'Coordinator & Execution', icon: Radio, end: false, requiresConsoleRbac: false },
+  { to: '/trading-desk', label: 'Trading Desk', icon: Radio, end: false, requiresConsoleRbac: false },
   { to: '/portfolio', label: 'Multi-Asset Portfolio', icon: PieChart, end: false, requiresConsoleRbac: false },
   { to: '/auto-reports', label: 'Auto-Reports (D / W / M)', icon: FileBarChart2, end: false, requiresConsoleRbac: false },
   { to: '/signal-history', label: 'Signal History Audit', icon: History, end: false, requiresConsoleRbac: false },
