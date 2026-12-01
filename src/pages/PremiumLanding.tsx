@@ -28,6 +28,7 @@ export function PremiumLanding() {
           <nav className="neo-toplinks" aria-label="Landing links">
             <a href="#features">Features</a>
             <a href="#workspace">Workspace</a>
+            <Link to="/trading-desk">Trading Desk</Link>
             <a className="neo-mobile-visible" href="#roadmap">Roadmap</a>
             <a href="#news-intelligence">News Lab</a>
             <a href="#guide">Super Guide</a>
@@ -45,6 +46,7 @@ export function PremiumLanding() {
               <div className="neo-cta-row">
                 <Link to="/login?mode=signup" className="neo-btn neo-btn-primary">Get Started <MoveRight size={17} aria-hidden="true" /></Link>
                 <Link to="/login" className="neo-btn neo-btn-secondary">Login <ArrowUpRight size={16} aria-hidden="true" /></Link>
+                <Link to="/trading-desk" data-testid="landing-trading-desk" className="neo-btn neo-btn-secondary">Trading Desk <ArrowUpRight size={16} aria-hidden="true" /></Link>
               </div>
               <p className="neo-smallprint"><ShieldCheck size={15} aria-hidden="true" /> Paper-first by design. Live trading is locked until separately authorized and verified.</p>
             </div>
