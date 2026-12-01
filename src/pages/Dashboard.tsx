@@ -805,6 +805,7 @@ export function Dashboard() {
 
         {/* Exchange & Trading Control Center (Binance, Bybit, OKX, Kraken + Switch to Live Gate) */}
         <ExchangeControlCenter />
+        <Link to="/settings?section=exchanges" className="inline-flex forge-primary-action rounded-lg px-4 py-2 text-sm font-semibold">Data provider diagnostics in Settings</Link>
 
         {/* Active Signals Multi-Column Grid (6–12 Pre-Pump & AI Coordinator Signals) */}
         {panels.activeEntryZoneSignals && (
