@@ -3,6 +3,7 @@ import {Activity,Clock,Lock,RefreshCw} from 'lucide-react';
 import {apiFetch} from '../lib/apiClient';
 import {auth} from '../lib/firebase';
 import {CoinMark} from './SignalTimeMetadata';
+import {signalAgeLabel} from '../lib/signalTimeMetadata';
 import {DeskApprovalHistory} from './DeskApprovalHistory';
 import {WATCH_INTERVAL_MS,nextWatchClose,type ScalpInterval,type ScalpPattern} from '../lib/scalpResearch';
 type Mode='SCALPING'|'INTRADAY'|'SWING';
@@ -46,7 +47,7 @@ export function TradingStyleDesk(){
   }finally{window.clearTimeout(timeout);if(controller.current===request){controller.current=null;setBusy(false);}}
  },[symbols,interval]);
  const start=()=>{reset();const identity=auth.currentUser;if(!identity){setError('Authorized owner sign-in required.');return;}owner.current=identity;nextDue.current=nextWatchClose(interval,Date.now())+2000;setWatching(true);void scan();};
- const manual=()=>{if(controller.current)return;if(!auth.currentUser){setError('Authorized owner sign-in required.');return;}owner.current=auth.currentUser;void scan();};
+ const manual=()=>{if(controller.current)return;if(!auth.currentUser){setError('Authorized owner sign-in required.');return;}if(owner.current!==auth.currentUser){reset();owner.current=auth.currentUser;}void scan();};
  useEffect(()=>{
   const tick=()=>{
    const t=Date.now();setNow(t);
@@ -60,7 +61,8 @@ export function TradingStyleDesk(){
  },[watching,interval,scan]);
  useEffect(()=>()=>{controller.current?.abort();controller.current=null;owner.current=null;},[]);
  const fresh=(report:Report)=>owner.current===auth.currentUser&&now>=report.checkedAtMs-5000&&now-report.checkedAtMs<=Math.min(WATCH_INTERVAL_MS[interval],30000)&&(report.closedAtMs===null||Math.floor(now/WATCH_INTERVAL_MS[interval])*WATCH_INTERVAL_MS[interval]===report.closedAtMs);
- const seconds=Math.max(0,Math.ceil((nextWatchClose(interval,now)-now)/1000));
+ const due=watching&&nextDue.current>0?nextDue.current:nextWatchClose(interval,now);
+ const seconds=Math.max(0,Math.ceil((due-now)/1000));
  const countdown=[Math.floor(seconds/3600),Math.floor(seconds%3600/60),seconds%60].map(n=>String(n).padStart(2,'0')).join(':');
  const selected=MODES.find(m=>m.id===mode)??MODES[0];
  return <section aria-label="Trading style research desk" data-testid="trading-style-desk" className="rounded-2xl border border-amber-500/25 bg-[#151719] p-4 sm:p-6 text-slate-100 space-y-5">
@@ -74,12 +76,12 @@ export function TradingStyleDesk(){
     <label className="text-xs flex flex-col gap-1">Watch interval<select className="bg-slate-900 border border-slate-700 rounded-lg p-2" value={interval} onChange={e=>{reset();setInterval(e.target.value as ScalpInterval);}}>{selected.intervals.map(tf=><option key={tf}>{tf}</option>)}</select></label>
     <button type="button" disabled={busy} onClick={manual} className="inline-flex items-center gap-2 rounded-lg border border-amber-500/40 px-3 py-2 text-xs font-semibold text-amber-200 disabled:opacity-50"><RefreshCw size={14} aria-hidden="true"/>{busy?'Checking…':'Check now'}</button>
    </div><p className="text-xs text-slate-400">Owner research preview · two public spot exchanges · closed candles only.</p></div>
-   <div className="rounded-xl border border-amber-500/30 p-4 space-y-2"><p className="flex items-center gap-2 text-xs text-amber-200"><Clock size={15}/> Next candle close (UTC aligned)</p><p className="font-mono text-3xl tabular-nums" data-testid="watch-countdown">{countdown}</p><p className="text-xs text-slate-400">A scheduled re-check, not a promise that a signal will arrive.</p><button type="button" onClick={watching?reset:start} className="rounded-lg bg-amber-300 text-slate-950 font-semibold px-3 py-2 text-xs">{watching?'Stop watch':'Start timed watch'}</button><p className="text-xs text-slate-400">{watching?'Watch on · rechecks after each candle close while this page is visible.':'Watch off · no automatic requests.'}</p></div>
+   <div className="rounded-xl border border-amber-500/30 p-4 space-y-2"><p className="flex items-center gap-2 text-xs text-amber-200"><Clock size={15}/> {watching?'Next evaluation countdown':'Next candle close (UTC aligned)'}</p><p className="font-mono text-3xl tabular-nums" data-testid="watch-countdown">{countdown}</p><p className="text-xs text-slate-400">{watching&&seconds<=10?'Preparing the next exchange check. ':'A scheduled re-check. '}No guaranteed signal arrival.</p><button type="button" onClick={watching?reset:start} className="rounded-lg bg-amber-300 text-slate-950 font-semibold px-3 py-2 text-xs">{watching?'Stop watch':'Start timed watch'}</button><p className="text-xs text-slate-400">{watching?'Watch on · rechecks after each candle close while this page is visible.':'Watch off · no automatic requests.'}</p></div>
   </div>
   <div className="grid gap-3 lg:grid-cols-2">
    <div className="rounded-xl border border-slate-700 p-4 space-y-2" aria-live="polite"><h3 className="font-bold text-sm">Pre-signal watch</h3>
     {error&&<p className="text-xs text-amber-200">{error}</p>}
-    {symbols.map(symbol=>{const report=reports.find(r=>r.symbol===symbol);return <div key={symbol} className="rounded-lg border border-slate-800 p-3"><div className="flex items-center gap-2"><CoinMark symbol={symbol}/><span className="text-sm font-semibold">{symbol.replace('USDT','/USDT')}</span><span className="ml-auto text-xs text-slate-400">{interval}</span></div>{report&&fresh(report)?<><p className="mt-2 flex items-center gap-1 text-xs font-semibold"><Activity size={14}/>{labels[report.status]}</p><p className="text-xs text-slate-300">{patterns[report.pattern]}</p>{report.closedAtMs!==null&&<p className="text-xs text-slate-400">Closed {new Date(report.closedAtMs).toISOString()}</p>}</>:<p className="mt-2 text-xs text-slate-400">{busy?'Checking exchange observations…':report?'Observation expired.':'Awaiting fresh research observation.'}</p>}</div>;})}
+    {symbols.map(symbol=>{const report=reports.find(r=>r.symbol===symbol);return <div key={symbol} className="rounded-lg border border-slate-800 p-3"><div className="flex items-center gap-2"><CoinMark symbol={symbol}/><span className="text-sm font-semibold">{symbol.replace('USDT','/USDT')}</span><span className="ml-auto text-xs text-slate-400">{interval}</span></div>{report&&fresh(report)?<><p className="mt-2 flex items-center gap-1 text-xs font-semibold"><Activity size={14}/>{labels[report.status]}</p><p className="text-xs text-slate-300">{patterns[report.pattern]}</p><p className="text-xs text-slate-400">Checked · {signalAgeLabel(new Date(report.checkedAtMs).toISOString(),now)}</p>{report.closedAtMs!==null&&<p className="text-xs text-slate-400">Closed {new Date(report.closedAtMs).toISOString()}</p>}</>:<p className="mt-2 text-xs text-slate-400">{busy?'Checking exchange observations…':report?'Observation expired.':'Awaiting fresh research observation.'}</p>}</div>;})}
    </div>
    <div className="rounded-xl border border-slate-700 p-4 space-y-2"><h3 className="font-bold text-sm">Qualified signals</h3><p className="text-xs text-slate-400">No qualified signals are published by this research desk. Full strategy validation, authorization, spread and latency checks remain required. Existing coordinator remains separate.</p></div>
   </div>
