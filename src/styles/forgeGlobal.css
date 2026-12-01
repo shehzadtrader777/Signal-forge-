@@ -1,19 +1,19 @@
 /* Shared presentation bridge for legacy Tailwind surfaces. Scope to the app shell;
    chart series, risk flags, gain/loss colors and authorization are not recolored as a class of objects. */
-[data-forge-theme]{
+[data-forge-theme][data-design-variant]{
  --neo-bg:#151719;--neo-surface:#222426;--neo-ink:#f6f1e9;--neo-muted:#b9b1a7;--neo-accent:#d2a66a;
  --forge-canvas-bg:var(--neo-bg);--forge-surface-bg:var(--neo-surface);--forge-surface-border:#45413b;--forge-surface-rim:#d2a66a18;
  --forge-raised:#2b2d30;--forge-line:#45413b;--forge-accent-ink:#171717;--forge-subtle:#a69e93;
  --neo-shadow:0 8px 24px #0003;--color-forge-bg:var(--neo-bg);--color-forge-surface:var(--neo-surface);--color-forge-elevated:var(--forge-raised);--color-forge-accent:var(--neo-accent);
  color:var(--neo-ink);background:var(--neo-bg);color-scheme:dark;
 }
-[data-forge-theme="light"]{
+[data-forge-theme="light"][data-design-variant]{
  --neo-bg:#f6f4f0;--neo-surface:#fcfaf6;--neo-ink:#26282a;--neo-muted:#555958;--neo-accent:#83592e;
  --forge-raised:#eeeae3;--forge-line:#ccc6bc;--forge-accent-ink:#fff;--forge-subtle:#62645f;
  --forge-surface-border:var(--forge-line);--forge-surface-rim:#91653915;--neo-shadow:0 8px 24px #32281b12;
  color-scheme:light;
 }
-[data-forge-theme] .forge-brand-mark{--brand-surface:var(--neo-surface);--brand-rim:var(--neo-muted);--brand-ink:var(--neo-ink);--brand-trace:var(--neo-accent)}
+[data-forge-theme][data-design-variant] .forge-brand-mark{--brand-surface:var(--neo-surface);--brand-rim:var(--neo-muted);--brand-ink:var(--neo-ink);--brand-trace:var(--neo-accent)}
 [data-forge-theme] .forge-primary-action{background:var(--neo-accent);color:var(--forge-accent-ink)}
 [data-forge-theme] .forge-primary-action:hover{background:var(--neo-accent);color:var(--forge-accent-ink);filter:brightness(1.08)}
 [data-forge-theme] .forge-theme-switch{min-width:34px;min-height:36px;display:inline-flex;align-items:center;justify-content:center;gap:5px;padding:5px 8px;border:1px solid var(--forge-line);border-radius:9px;color:var(--neo-accent);background:var(--neo-surface);font-size:12px;font-weight:700}
