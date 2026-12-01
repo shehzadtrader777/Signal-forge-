@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link,useSearchParams } from 'react-router-dom';
 import {
   ArrowLeft,
   Bell,
@@ -118,7 +118,8 @@ function SettingsIdentityScope() {
   const indicatorSuite = useTradingArchitectureStore((s) => s.indicatorSuite);
   const updateIndicatorSuite = useTradingArchitectureStore((s) => s.updateIndicatorSuite);
 
-  const [activeTab, setActiveTab] = useState<SettingsSectionTab>('COMMAND_HUB');
+  const [searchParams]=useSearchParams();
+  const [activeTab, setActiveTab] = useState<SettingsSectionTab>(()=>searchParams.get('section')==='exchanges'?'EXCHANGE_CONTROLS':'COMMAND_HUB');
   const [otpProvider, setOtpProvider] = useState<OtpProviderReadiness | null>(null);
   const [notifHealth, setNotifHealth] = useState<NotificationHealthResponse | null>(null);
 
@@ -205,7 +206,7 @@ function SettingsIdentityScope() {
 
       {activeTab === 'MAINTENANCE' && <MaintenanceManagementPanel />}
 
-      {activeTab === 'EXCHANGE_CONTROLS' && <ExchangeControlCenter />}
+      {activeTab === 'EXCHANGE_CONTROLS' && <ExchangeControlCenter showDiagnostics />}
 
       {activeTab === 'REPORTING' && (
         <section
