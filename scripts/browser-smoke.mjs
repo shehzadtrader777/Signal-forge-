@@ -61,10 +61,10 @@ try {
       await artwork.evaluate(async img=>{await img.decode();});
       assert.ok(await artwork.evaluate(img=>img.complete&&img.naturalWidth>0&&img.naturalHeight>0),'Sentinel image must decode');
       assert.equal(await hero.locator('svg').count(),0,'Hero must not apply sticker overlays');
-      const asset=await context.request.get(base+'/signal-forge-sentinel-integrated.webp');
+      const asset=await context.request.get(base+'/Neon%20Signal%20Forge%20Trading%20Robot.png');
       assert.equal(asset.status(),200);
-      assert.match(asset.headers()['content-type'],/image\/webp/i);
-      assert.equal(createHash('sha256').update(await asset.body()).digest('hex'),'8d3133c1364dee59f8991594a803a03b5de2be020188ccf3e8c74377eab181d4','Exact approved integrated artwork required');
+      assert.match(asset.headers()['content-type'],/image\/png/i);
+      assert.equal(createHash('sha256').update(await asset.body()).digest('hex'),'9f57635fe4c67205f14bd3ec9c2b04a394b6cdfec6c3f00d99e5c7546d68fd7a','Exact approved integrated artwork required');
       const footer=page.getByTestId('footer-social-preview');
       assert.equal(await footer.locator('li').count(),6);
       assert.equal(await footer.locator('a').count(),0);
