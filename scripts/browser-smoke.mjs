@@ -1,5 +1,6 @@
 import { chromium } from 'playwright';
 import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
 const base = 'http://127.0.0.1:3000';
 for(let attempt=0;;attempt++){
   try { const r = await fetch(base+'/api/health',{signal:AbortSignal.timeout(2000)}); if(r.ok) break; }
@@ -41,7 +42,11 @@ try {
       await page.getByTestId('public-home-page').waitFor({timeout:30000});
     });
     await check('guest trading desk and research endpoint denied',async()=>{
-      await page.goto(base+'/trading-desk',{waitUntil:'domcontentloaded'});
+      await page.goto(base+'/welcome',{waitUntil:'domcontentloaded'});
+      const deskLink=page.getByTestId('landing-trading-desk');
+      await deskLink.waitFor({state:'visible',timeout:30000});
+      assert.equal(await deskLink.getAttribute('href'),'/trading-desk');
+      await deskLink.click();
       await page.waitForURL(base+'/login',{timeout:30000});
       await page.getByRole('heading',{name:'Sign In to Signal Forge'}).waitFor({timeout:30000});
       const response=await context.request.get(base+'/api/research/scalp-watch?symbol=BTCUSDT&interval=1m');
@@ -55,21 +60,11 @@ try {
       const artwork=hero.locator('img');
       await artwork.evaluate(async img=>{await img.decode();});
       assert.ok(await artwork.evaluate(img=>img.complete&&img.naturalWidth>0&&img.naturalHeight>0),'Sentinel image must decode');
-      const inlays=hero.getByTestId('sentinel-brand-inlays');
-      await inlays.waitFor({state:'visible'});
-      const headerMark=page.getByTestId('forge-brand-mark');
-      const geometry=await headerMark.locator('path').evaluateAll(paths=>paths.map(p=>p.getAttribute('d')));
-      for(const key of ['sentinel-laptop-brand','sentinel-chest-brand']){
-        assert.deepEqual(await hero.getByTestId(key).locator('path').evaluateAll(paths=>paths.map(p=>p.getAttribute('d'))),geometry,'Artwork brand must use exact header geometry');
-      }
-      const imageBounds=await artwork.boundingBox(),overlayBounds=await inlays.boundingBox();
-      assert.ok(imageBounds&&overlayBounds);
-      for(const k of ['x','y','width','height'])assert.ok(Math.abs(imageBounds[k]-overlayBounds[k])<1,'Brand inlay must align to artwork');
-
-      const asset=await context.request.get(base+'/signal-forge-sentinel.webp');
+      assert.equal(await hero.locator('svg').count(),0,'Hero must not apply sticker overlays');
+      const asset=await context.request.get(base+'/signal-forge-sentinel-integrated.webp');
       assert.equal(asset.status(),200);
       assert.match(asset.headers()['content-type'],/image\/webp/i);
-      assert.ok((await asset.body()).length>1000);
+      assert.equal(createHash('sha256').update(await asset.body()).digest('hex'),'8d3133c1364dee59f8991594a803a03b5de2be020188ccf3e8c74377eab181d4','Exact approved integrated artwork required');
       const footer=page.getByTestId('footer-social-preview');
       assert.equal(await footer.locator('li').count(),6);
       assert.equal(await footer.locator('a').count(),0);
