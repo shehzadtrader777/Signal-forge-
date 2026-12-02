@@ -2,13 +2,18 @@ name: Signal Forge Five-Phase Hardening CI/CD
 
 on:
   push:
-    branches: [main, master, integration/studio-react-stability-2026-11-27, reconciliation/studio-2026-11-27, design/demo-review-2026-11-29, design/pricing-execution-provider-review-2026-11-29]
+    branches: [main, master, integration/studio-react-stability-2026-11-27, reconciliation/studio-2026-11-27, design/demo-review-2026-11-29, design/pricing-execution-provider-review-2026-11-29, 'rebuild/**']
   pull_request:
-    branches: [main, master, reconciliation/studio-2026-11-27]
+    branches: [main, master, reconciliation/studio-2026-11-27, 'rebuild/**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  # Keep V2 evidence runs from being cancelled by subsequent commits.
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/heads/rebuild/') }}
 
 jobs:
   five_phase_hardening:
@@ -65,10 +70,12 @@ jobs:
 
   cross_arch_fill_determinism:
     name: Cross-Architecture FillModel Determinism (${{ matrix.os }})
-    needs: [five_phase_hardening]
+    # Independent native checks can acquire capacity while the hardening job runs.
+    # All jobs must still pass; neither job substitutes for another.
     runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
     strategy:
-      fail-fast: true
+      fail-fast: false
       matrix:
         # Preserve existing check names while pinning the actual macOS ARM64 runner.
         include:
@@ -94,7 +101,8 @@ jobs:
       - name: Verify native runner architecture
         env:
           EXPECTED_ARCH: ${{ matrix.arch }}
+          EXPECTED_PLATFORM: ${{ matrix.arch == 'arm64' && 'darwin' || 'linux' }}
         run: |
-          node -e 'if (process.arch !== process.env.EXPECTED_ARCH) throw new Error(`Expected ${process.env.EXPECTED_ARCH}, got ${process.arch}`); console.log(`Native architecture: ${process.arch}`)'
+          node -e 'if (process.arch !== process.env.EXPECTED_ARCH || process.platform !== process.env.EXPECTED_PLATFORM) throw new Error(`Expected ${process.env.EXPECTED_PLATFORM}/${process.env.EXPECTED_ARCH}, got ${process.platform}/${process.arch}`); console.log(`Native runner: ${process.platform}/${process.arch}`)'
       - name: Verify cross-host FillModel & vector digest
         run: node --import tsx --test src/lib/fillModel.test.ts
