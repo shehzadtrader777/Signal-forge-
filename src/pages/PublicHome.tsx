@@ -1,3 +1,4 @@
+import { SentinelHero } from '../components/SentinelHero';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
@@ -144,13 +145,13 @@ export function PublicHome() {
       )}
 
       {/* 1. Hero & Welcome Section + AI Assistant Introduction */}
-      <section className="grid grid-cols-1 gap-8 lg:grid-cols-12 lg:items-center border-b border-slate-800/80 pb-10">
+      <section className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-center rounded-xl border border-[var(--sf-line)] bg-[var(--sf-panel)] p-4 sm:p-7">
         <div className="lg:col-span-7 space-y-5">
           <div className="font-mono text-xs text-blue-400">
-            Signal Forge · Auditable Trading Intelligence &amp; Execution Platform
+            AI TRADING INTELLIGENCE
           </div>
           <h1 className="font-display text-[clamp(2.1rem,4vw,3.5rem)] font-bold leading-[1.08] tracking-tight text-white [text-wrap:balance]">
-            Crypto-first market signals, transparent Trade ID verification, and disciplined risk controls.
+            Read the market. Make clarity your edge.
           </h1>
           <p className="max-w-2xl text-sm sm:text-base leading-relaxed text-slate-300">
             Signal Forge connects real-time market feeds, Smart Money chart structure, multi-agent risk vetting, and Paper/Demo exchange routing inside one auditable ledger. Published signals are always separated from executed trades, and Live Trading remains disabled in this release.
@@ -160,7 +161,7 @@ export function PublicHome() {
             <Link
               to="/dashboard"
               data-testid="public-open-workspace-cta"
-              className="inline-flex items-center gap-2 rounded-lg bg-[#3b82f6] px-5 py-2.5 text-sm font-semibold text-white hover:bg-blue-500 transition-colors whitespace-nowrap"
+              className="forge-primary-action inline-flex items-center gap-2 rounded-lg px-5 py-2.5 text-sm font-semibold transition-colors whitespace-nowrap"
             >
               <span>Open Trading Workspace</span>
               <ArrowRight className="h-4 w-4" aria-hidden="true" />
@@ -184,7 +185,8 @@ export function PublicHome() {
         </div>
 
         {/* AI Assistant Introduction Card */}
-        <div className="lg:col-span-5">
+        <div className="lg:col-span-5 space-y-4">
+          <SentinelHero />
           <aside className="rounded-xl border border-slate-800 bg-[#111827] p-6 space-y-4">
             <div className="flex items-center gap-3">
               <span className="inline-flex h-10 w-10 items-center justify-center rounded-lg bg-blue-500/15 border border-blue-500/30 text-blue-400 shrink-0">
@@ -241,9 +243,6 @@ export function PublicHome() {
           </aside>
         </div>
       </section>
-
-      <MarketExpansionRoadmap />
-      <NewsIntelligencePreview />
 
       {/* 2. Lightweight Live Market Overview (Verified Market Data Only — Zero Trade Overlays) */}
       <PublicLiveMarketOverview />
@@ -443,6 +442,9 @@ export function PublicHome() {
         </div>
       </section>
 
+      <MarketExpansionRoadmap />
+      <NewsIntelligencePreview />
+
       {/* 6. Risk Disclosures & Account Access */}
       <section
         aria-label="Risk Disclosure and Account Access"
@@ -473,6 +475,8 @@ export function PublicHome() {
           </Link>
         </div>
       </section>
+
+      <section id="pricing" aria-label="Plan overview" className="rounded-xl border border-[var(--sf-line)] bg-[var(--sf-panel)] p-6"><h2 className="font-display text-xl font-semibold">Choose your workspace</h2><p className="mt-2 text-sm text-slate-400">Explore planned access categories. Subscription pricing is not yet approved.</p><div className="mt-4 grid gap-3 sm:grid-cols-3">{['Explore','Research workspace','Advanced workspace'].map(label=><article key={label} className="forge-surface rounded-lg border p-4"><h3 className="font-semibold">{label}</h3><p className="mt-2 text-xs text-slate-400">{label==='Explore'?'Public feature overview':'Planned access · pricing pending'}</p><Link to="/pricing" className="forge-chrome-control mt-3 inline-flex items-center px-3 text-xs font-semibold">View plan details</Link></article>)}</div></section>
 
       {/* Lightweight Animated AI Welcome Assistant anchored above existing bottom-right widget */}
       <AiWelcomeAssistant reopenSignal={welcomeReopenSignal} />
