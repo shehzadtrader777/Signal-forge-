@@ -2,6 +2,7 @@ import { memo, useMemo, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { RefreshCw } from 'lucide-react';
 import { useApp } from '../context/AppContext';
+import { NON_CRYPTO_CHARTS } from '../lib/marketChartCatalog';
 import { rankDisplayCoins } from '../lib/workspaceMarketUniverse';
 import { TRACKED_COINS, formatCryptoPrice } from '../lib/marketData';
 
@@ -22,16 +23,18 @@ export const LivePriceStrip = memo(function LivePriceStrip({compact=false}:{comp
 
   const location = useLocation();
   const navigate = useNavigate();
-  const openAssetChart = (symbol: string) => {
-    setSelectedSymbol(symbol);
-    const chart = document.getElementById('live-market-overview') ?? document.getElementById('workspace-market-chart');
-    if (chart) {
-      chart.scrollIntoView({behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'start'});
-      return;
-    }
-    // Use existing routes; do not alter trading mode or issue orders.
+  const openAssetChart = (symbol: string, nonCrypto=false) => {
+    const params=new URLSearchParams(location.search);
+    if(nonCrypto)params.set('marketAsset',symbol);else {params.delete('marketAsset');setSelectedSymbol(symbol);}
     const publicPage = !user || location.pathname === '/home' || location.pathname === '/welcome';
-    navigate(publicPage ? '/home#live-market-overview' : '/dashboard#workspace-market-chart');
+    const inChartPage=['/','/home','/welcome','/dashboard'].includes(location.pathname);
+    const target=inChartPage?location.pathname:publicPage?'/home':'/dashboard';
+    const anchor=nonCrypto?'non-crypto-market-chart':publicPage?'live-market-overview':'workspace-market-chart';
+    const search=params.toString();
+    navigate({pathname:target,search:search?'?'+search:'',hash:'#'+anchor});
+    if(inChartPage && !nonCrypto && !new URLSearchParams(location.search).has('marketAsset')){
+      document.getElementById(anchor)?.scrollIntoView({behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'start'});
+    }
   };
 
   const latencyReadout = telemetryMetrics.lastLatencyMs || telemetryMetrics.avgLatencyMs;
@@ -117,7 +120,7 @@ export const LivePriceStrip = memo(function LivePriceStrip({compact=false}:{comp
                 className="flex items-center gap-2 pr-2 shrink-0"
               >
                 {tickerItems.map((item) => {
-                  const isSelected = selectedSymbol === item.symbol;
+                  const isSelected = !new URLSearchParams(location.search).has("marketAsset") && selectedSymbol === item.symbol;
                   const isUp = item.change24hPercent >= 0;
 
                   return (
@@ -150,6 +153,7 @@ export const LivePriceStrip = memo(function LivePriceStrip({compact=false}:{comp
                     </button>
                   );
                 })}
+                {NON_CRYPTO_CHARTS.filter(a=>["EUR/USD","GBP/USD","USD/JPY","AAPL","MSFT","NVDA"].includes(a.label)).map(a=><button key={dupIndex+"-"+a.id} type="button" tabIndex={dupIndex===1?-1:0} aria-pressed={new URLSearchParams(location.search).get("marketAsset")===a.id} aria-label={"Open "+a.label+" chart (provider unavailable)"} onClick={()=>openAssetChart(a.id,true)} className="forge-chrome-control flex items-center gap-2 px-3 py-1.5 whitespace-nowrap"><span>{a.label}</span><span className="text-[10px] text-slate-400">No feed</span></button>)}
               </div>
             ))}
           </div>
