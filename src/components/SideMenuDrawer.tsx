@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { ForgeBrandMark } from './ForgeBrandMark';
 import { NavLink } from 'react-router-dom';
 import { AnimatePresence, motion } from 'motion/react';
 import {
@@ -185,9 +186,7 @@ export function SideMenuDrawer({ open, onClose }: SideMenuDrawerProps) {
             >
             <div className="flex items-center justify-between border-b border-slate-800 px-5 py-4">
               <div className="flex items-center gap-2.5">
-                <span className="inline-flex h-7 w-7 items-center justify-center rounded-md bg-[#3b82f6] text-xs font-bold text-white">
-                  SF
-                </span>
+                <ForgeBrandMark className="h-7 w-7" />
                 <div>
                   <div className="font-display text-sm font-bold text-white leading-none">
                     Signal Forge Menu
@@ -221,13 +220,13 @@ export function SideMenuDrawer({ open, onClose }: SideMenuDrawerProps) {
                   onClose();
                   setVoiceOverlayOpen(true);
                 }}
-                className="mb-3 flex w-full items-center justify-between rounded-lg border border-[#F0B90B]/35 bg-[#F0B90B]/10 px-3 py-2 text-xs font-semibold text-[#FCD535] hover:bg-[#F0B90B]/20 transition-colors cursor-pointer"
+                className="forge-chrome-control mb-3 flex w-full items-center justify-between px-3 py-2 text-xs font-semibold cursor-pointer"
               >
                 <span className="flex items-center gap-2">
-                  <Search className="h-3.5 w-3.5 text-[#F0B90B]" aria-hidden="true" />
+                  <Search className="h-3.5 w-3.5 text-[var(--sf-muted)]" aria-hidden="true" />
                   <span>AI Hub &amp; Trade ID Lookup</span>
                 </span>
-                <kbd className="rounded border border-[#F0B90B]/30 bg-slate-950/70 px-1.5 py-0.5 font-mono text-[10px] text-[#F0B90B]">
+                <kbd className="rounded border border-[var(--sf-line)] bg-[var(--sf-raised)] px-1.5 py-0.5 text-[10px] text-[var(--sf-muted)]">
                   ⌘K
                 </kbd>
               </button>
@@ -245,12 +244,12 @@ export function SideMenuDrawer({ open, onClose }: SideMenuDrawerProps) {
                     className={({ isActive }) =>
                       `flex items-center gap-3 rounded-lg px-3 py-2.5 text-xs font-medium transition-colors ${
                         isActive
-                          ? 'bg-[#3b82f6]/15 text-white border border-[#3b82f6]/40'
+                          ? 'bg-[var(--sf-raised)] text-[var(--sf-ink)] border border-[var(--sf-muted)]'
                           : 'text-slate-300 hover:bg-slate-800/70 hover:text-white border border-transparent'
                       }`
                     }
                   >
-                    <Icon className="h-4 w-4 shrink-0 text-[#3b82f6]" aria-hidden="true" />
+                    <Icon className="h-4 w-4 shrink-0 text-[var(--sf-muted)]" aria-hidden="true" />
                     <span>{item.label}</span>
                   </NavLink>
                 );
