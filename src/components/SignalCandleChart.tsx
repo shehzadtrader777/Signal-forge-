@@ -10,7 +10,7 @@ export interface SignalCandleChartProps {
   entryZone?: { low: number; high: number } | null;
   direction?: 'BUY' | 'SELL';
   takeProfits?: readonly number[];
-  dataQuality?: 'LIVE' | 'CACHED' | 'STALE' | 'SIMULATED' | 'UNAVAILABLE';
+  dataQuality?: 'LIVE' | 'PROVIDER_SNAPSHOT' | 'CACHED' | 'STALE' | 'SIMULATED' | 'UNAVAILABLE';
 }
 
 /** Read-only, signal-specific candles. Never substitute fabricated live candles. */
@@ -78,7 +78,7 @@ export function SignalCandleChart({
   return <div className="relative h-full min-h-48 w-full">
     <div ref={containerRef} className="h-full w-full" aria-label="Historical price candle chart" />
     {dataQuality !== 'LIVE' && <div className="pointer-events-none absolute left-2 top-2 rounded bg-slate-900/90 px-2 py-1 text-xs text-amber-300">
-      {dataQuality === 'SIMULATED' ? 'SIMULATED DATA' : dataQuality === 'CACHED' ? 'CACHED DATA' : 'NOT VERIFIED LIVE'}
+      {dataQuality === 'PROVIDER_SNAPSHOT' ? 'PROVIDER SNAPSHOT' : dataQuality === 'SIMULATED' ? 'SIMULATED DATA' : dataQuality === 'CACHED' ? 'CACHED DATA' : 'NOT VERIFIED LIVE'}
     </div>}
   </div>;
 }
