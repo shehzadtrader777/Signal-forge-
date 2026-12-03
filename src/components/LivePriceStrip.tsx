@@ -1,11 +1,12 @@
-import { memo, useMemo } from 'react';
+import { memo, useMemo, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { RefreshCw } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { rankDisplayCoins } from '../lib/workspaceMarketUniverse';
 import { TRACKED_COINS, formatCryptoPrice } from '../lib/marketData';
 
-export const LivePriceStrip = memo(function LivePriceStrip() {
+export const LivePriceStrip = memo(function LivePriceStrip({compact=false}:{compact?:boolean}) {
+  const [paused,setPaused]=useState(false);
   const {
     user,
     allKnownCoins,
@@ -59,7 +60,7 @@ export const LivePriceStrip = memo(function LivePriceStrip() {
     >
       <div className="mx-auto flex max-w-[1440px] items-center gap-3 px-4 py-2 sm:px-6 lg:px-8">
         {/* Left Feed Anchor & Force Resync */}
-        <div className="hidden sm:flex items-center gap-2.5 shrink-0 pr-3 border-r border-slate-800">
+        <div className={compact?"hidden":"hidden sm:flex items-center gap-2.5 shrink-0 pr-3 border-r border-slate-800"}>
           <span
             className={`h-2 w-2 rounded-full ${
               !liveFeedModulesEnabled
@@ -103,10 +104,11 @@ export const LivePriceStrip = memo(function LivePriceStrip() {
         </div>
 
         {/* Continuously Animated Seamless Marquee Track */}
-        <div className="forge-ticker-marquee forge-ticker-mask relative flex-1 overflow-hidden py-0.5">
+        <div className="forge-ticker-marquee forge-ticker-mask relative flex-1 min-w-0 overflow-hidden py-0.5">
           <div
             data-testid="live-ticker-marquee-track"
             className="forge-ticker-track items-center gap-2"
+            style={paused?{animationPlayState:"paused"}:undefined}
           >
             {[0, 1].map((dupIndex) => (
               <div
@@ -123,6 +125,8 @@ export const LivePriceStrip = memo(function LivePriceStrip() {
                       key={`${dupIndex}-${item.symbol}`}
                       type="button"
                       tabIndex={dupIndex === 1 ? -1 : 0}
+                      data-symbol={item.symbol}
+                      aria-label={`Open ${item.symbol} chart${item.isLive?"":" (reference quote)"}`}
                       aria-pressed={isSelected}
                       onClick={() => openAssetChart(item.symbol)}
                       className={`forge-chrome-control flex items-center gap-2.5 px-3 py-1.5 text-left transition-colors whitespace-nowrap shrink-0 cursor-pointer border ${
@@ -149,7 +153,9 @@ export const LivePriceStrip = memo(function LivePriceStrip() {
               </div>
             ))}
           </div>
+          {!tickerItems.length && <p role="status" className="text-xs text-slate-400">Market quotes unavailable</p>}
         </div>
+        <button type="button" className="forge-chrome-control shrink-0 px-2 text-xs" aria-label={paused?"Resume market ticker":"Pause market ticker"} aria-pressed={paused} onClick={()=>setPaused(v=>!v)}>{paused?"▶":"Ⅱ"}</button>
       </div>
     </section>
   );
