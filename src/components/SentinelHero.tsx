@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import '../styles/forgeHero.css';
 
 /** Local brand art with decorative, non-market-data motion. Public pages only. */
@@ -6,8 +6,18 @@ export function SentinelHero() {
   const [failed,setFailed] = useState(false);
   const [paused,setPaused] = useState(false);
   const id=useId();
+  const scene=useRef<HTMLElement>(null);
+  const [visible,setVisible]=useState(true);
+  const [pageVisible,setPageVisible]=useState(true);
+  useEffect(()=>{
+    const onVisibility=()=>setPageVisible(!document.hidden);
+    onVisibility();document.addEventListener('visibilitychange',onVisibility);
+    const observer=typeof IntersectionObserver==='undefined'?null:new IntersectionObserver(([entry])=>setVisible(entry.isIntersecting),{threshold:0.01});
+    if(scene.current)observer?.observe(scene.current);
+    return()=>{observer?.disconnect();document.removeEventListener('visibilitychange',onVisibility);};
+  },[]);
   return (
-    <figure className="forge-sentinel forge-hero-scene" data-testid="sentinel-hero" data-motion={paused?'paused':'running'}>
+    <figure ref={scene} className="forge-sentinel forge-hero-scene" data-offscreen={!visible||!pageVisible?"true":"false"} data-testid="sentinel-hero" data-motion={paused?'paused':'running'}>
       <div className="forge-sentinel-frame">
         {!failed && <img src="/Neon%20Signal%20Forge%20Trading%20Robot.png" alt="Signal Forge metallic AI sentinel with its original diamond emblem and laptop" decoding="async" onError={()=>setFailed(true)} />}
         <div className="forge-hero-hologram" aria-hidden="true">
@@ -28,6 +38,7 @@ export function SentinelHero() {
             <ellipse cx="90" cy="90" rx="86" ry="26" transform="rotate(-25 90 90)" fill="none" stroke="currentColor" strokeOpacity=".55"/>
           </svg>
         </div>
+        <div className="forge-hero-monitor forge-hero-monitor-secondary" aria-hidden="true"><div className="forge-hero-scanline"/><svg viewBox="0 0 100 30"><path d="M0 24L12 17 22 20 33 9 43 13 55 6 66 15 79 8 90 12 100 4" stroke="currentColor" fill="none" strokeWidth="1.2"/></svg></div>
         <div className="forge-hero-monitor" aria-hidden="true"><div className="forge-hero-monitor-track">{[8,15,10,22,17,29,20,32,24,36,28,40,26,34].map((h,i)=><i key={i} style={{height:h}}/>)}</div></div>
       </div>
       <figcaption className="forge-hero-caption"><span>AI Sentinel · Illustrative animation, not live market data.</span><button type="button" aria-pressed={paused} onClick={()=>setPaused(v=>!v)}>{paused?'Resume motion':'Pause motion'}</button></figcaption>
