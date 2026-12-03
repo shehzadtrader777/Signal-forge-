@@ -1,7 +1,7 @@
 import { MarketChartSelection } from '../components/MarketChartSelection';
 import { inferSignalTimeframe, matchesSignalTimeframe, matchesSignalAge, type SignalTimeframeFilter, type SignalAgeFilter } from '../lib/signalTimeMetadata';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { Eye, Lock, RefreshCw, Wrench } from 'lucide-react';
 import { CandleChart } from '../components/CandleChart';
 import { PremiumWorkspaceOverview } from '../components/PremiumWorkspaceOverview';
@@ -64,6 +64,7 @@ import {
 } from '../lib/pinnedSignals';
 
 export function Dashboard() {
+  const location=useLocation();
   const {
     user,
     appLiveEnabled,
@@ -789,7 +790,7 @@ export function Dashboard() {
         {panels.forgeCapital && <ForgeCapitalHub />}
 
         {/* Full-Width Pure Execution Live Price Chart (Fundamentals & Whale Intel Offloaded to Backend) */}
-        <MarketChartSelection>{panels.priceChart && (
+        <MarketChartSelection>{(panels.priceChart || location.hash==='#workspace-market-chart') && (
           <div id="workspace-market-chart" className="scroll-mt-28">
           <CandleChart
             timeframe={timeframe}
