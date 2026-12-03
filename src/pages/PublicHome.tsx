@@ -1,3 +1,4 @@
+import { MarketChartSelection } from '../components/MarketChartSelection';
 import { SentinelHero } from '../components/SentinelHero';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -232,7 +233,7 @@ export function PublicHome() {
       </section>
 
       {/* 2. Lightweight Live Market Overview (Verified Market Data Only — Zero Trade Overlays) */}
-      <PublicLiveMarketOverview />
+      <MarketChartSelection><PublicLiveMarketOverview /></MarketChartSelection>
 
       {/* 3. Separate Trade ID Verification Experience (Interactive Smart Chart on Valid ID Only) */}
       <PublicTradeIdVerification
