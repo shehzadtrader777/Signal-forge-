@@ -1,9 +1,9 @@
 @import "tailwindcss";
 
 @theme {
-  --font-display: "Outfit", system-ui, sans-serif;
-  --font-sans: "Plus Jakarta Sans", system-ui, sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+  --font-display: "Manrope", "Inter", system-ui, sans-serif;
+  --font-sans: "Inter", Arial, system-ui, sans-serif;
+  --font-mono: "Inter", Arial, system-ui, sans-serif;
   --color-forge-bg: #050914;
   --color-forge-surface: #0b1224;
   --color-forge-elevated: #101a33;
