@@ -1,3 +1,4 @@
+import { MarketChartSelection } from '../components/MarketChartSelection';
 import { NewsIntelligencePreview } from '../components/NewsIntelligencePreview';
 import { MarketExpansionRoadmap } from '../components/MarketExpansionRoadmap';
 import { LivePriceStrip } from '../components/LivePriceStrip';
@@ -76,7 +77,7 @@ export function PremiumLanding() {
             </div>
           </section>
 
-          <PublicLiveMarketOverview />
+          <MarketChartSelection><PublicLiveMarketOverview /></MarketChartSelection>
           <MarketExpansionRoadmap />
           <NewsIntelligencePreview />
 
