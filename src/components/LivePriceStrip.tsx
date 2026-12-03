@@ -2,11 +2,13 @@ import { memo, useMemo } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { RefreshCw } from 'lucide-react';
 import { useApp } from '../context/AppContext';
+import { rankDisplayCoins } from '../lib/workspaceMarketUniverse';
 import { TRACKED_COINS, formatCryptoPrice } from '../lib/marketData';
 
 export const LivePriceStrip = memo(function LivePriceStrip() {
   const {
     user,
+    allKnownCoins,
     tickers,
     selectedSymbol,
     setSelectedSymbol,
@@ -35,17 +37,18 @@ export const LivePriceStrip = memo(function LivePriceStrip() {
 
   const tickerItems = useMemo(
     () =>
-      TRACKED_COINS.map((coin) => {
+      rankDisplayCoins(allKnownCoins,tickers,TRACKED_COINS).map((coin) => {
         const ticker = tickers[coin.symbol];
-        if (!ticker) return null;
+        if (!ticker || !Number.isFinite(ticker.price) || ticker.price<=0 || !Number.isFinite(ticker.change24hPercent)) return null;
         return {
           symbol: coin.symbol,
           baseAsset: coin.baseAsset,
           price: ticker.price,
           change24hPercent: ticker.change24hPercent,
+          isLive: ticker.isLiveWs === true,
         };
       }).filter((item): item is NonNullable<typeof item> => item !== null),
-    [tickers]
+    [allKnownCoins,tickers]
   );
 
   return (
@@ -128,7 +131,7 @@ export const LivePriceStrip = memo(function LivePriceStrip() {
                           : 'border-slate-800/80 bg-[#111827] text-slate-300 hover:border-slate-700 hover:text-white'
                       }`}
                     >
-                      <span className="text-xs font-semibold tracking-tight">{item.baseAsset}</span>
+                      <span className="text-xs font-semibold tracking-tight">{item.baseAsset}{!item.isLive && <span className="ml-1 text-[10px] text-slate-400">Ref</span>}</span>
                       <span className="font-mono text-xs tabular-nums text-slate-100">
                         ${formatCryptoPrice(item.price)}
                       </span>
