@@ -61,6 +61,7 @@ export const PublicLiveMarketOverview = memo(function PublicLiveMarketOverview()
   const candlesRef = useRef<Candle[]>(candles);
   candlesRef.current = candles;
   const lastLiveTickKeyRef = useRef<string>('');
+  const loadedChartKey = useRef<string | null>(null);
 
   const marketStructure = useMemo(() => computeTechnicalStructure(candles), [candles]);
 
@@ -168,6 +169,7 @@ export const PublicLiveMarketOverview = memo(function PublicLiveMarketOverview()
   useEffect(() => {
     const abortCtrl = new AbortController();
     let mounted = true;
+    loadedChartKey.current = null;
     setLoading(true);
     setCandles([]);
     setDataSource('cache');
@@ -191,6 +193,7 @@ export const PublicLiveMarketOverview = memo(function PublicLiveMarketOverview()
                 res.source
               )
             : null;
+        loadedChartKey.current = `${selectedSymbol}_${timeframe}`;
         setCandles(reconciled?.reconciled ? reconciled.candles : res.candles);
         setDataSource(res.source);
         setLoading(false);
@@ -208,6 +211,7 @@ export const PublicLiveMarketOverview = memo(function PublicLiveMarketOverview()
   // Render candles + volume + optional EMA 21
   useEffect(() => {
     if (
+      loadedChartKey.current !== `${selectedSymbol}_${timeframe}` ||
       !candleSeriesRef.current ||
       !volumeSeriesRef.current ||
       !emaSeriesRef.current ||
@@ -255,7 +259,7 @@ export const PublicLiveMarketOverview = memo(function PublicLiveMarketOverview()
     }
 
     chartRef.current?.timeScale().fitContent();
-  }, [candles, showEma21]);
+  }, [candles, showEma21, selectedSymbol, timeframe]);
 
   // Plot documented real OHLCV Support & Resistance levels (zero trade annotations)
   useEffect(() => {
@@ -303,6 +307,7 @@ export const PublicLiveMarketOverview = memo(function PublicLiveMarketOverview()
   useEffect(() => {
     const currentCandles = candlesRef.current;
     if (
+      loadedChartKey.current !== `${selectedSymbol}_${timeframe}` ||
       loading ||
       !hasCandles ||
       !activeAsset.isLive ||
