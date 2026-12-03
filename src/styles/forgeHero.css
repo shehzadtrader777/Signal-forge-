@@ -1,0 +1,18 @@
+.forge-hero-scene{margin:0;min-width:0;color:var(--sf-ink)}
+.forge-hero-scene .forge-sentinel-frame{position:relative;overflow:hidden;border:1px solid var(--sf-line);border-radius:12px;background:#101419;min-height:160px;isolation:isolate}
+.forge-hero-scene .forge-sentinel-frame img{display:block;width:100%;height:auto}
+.forge-hero-hologram{position:absolute;top:2%;right:2%;width:34%;max-width:190px;color:#c9dce7;pointer-events:none;filter:drop-shadow(0 0 6px #c9dce733)}
+.forge-hero-hologram svg{width:100%;display:block}
+.forge-globe-longitudes{transform-box:fill-box;transform-origin:center;animation:sf-longitudes 7s ease-in-out infinite alternate}
+.forge-globe-land{animation:sf-land 14s linear infinite}
+.forge-hero-monitor{position:absolute;right:3%;bottom:3%;width:30%;max-width:155px;height:46px;overflow:hidden;border:1px solid #c9dce766;border-radius:4px;background:#0e171ee6;padding:3px;pointer-events:none}
+.forge-hero-monitor-track{display:flex;align-items:flex-end;gap:4px;height:100%;animation:sf-monitor 4s ease-in-out infinite alternate}
+.forge-hero-monitor-track i{flex:0 0 6px;display:block;background:#9bcbb7;border-radius:1px}
+.forge-hero-caption{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;font-size:11px;color:var(--sf-muted);margin-top:8px}
+.forge-hero-caption button{border:1px solid var(--sf-line);border-radius:6px;color:var(--sf-ink);background:var(--sf-panel);padding:6px 9px}
+.forge-hero-caption button:focus-visible{outline:2px solid var(--sf-accent);outline-offset:2px}
+.forge-hero-scene[data-motion="paused"] :is(.forge-globe-longitudes,.forge-globe-land,.forge-hero-monitor-track){animation-play-state:paused}
+@keyframes sf-longitudes{from{transform:scaleX(.55)}to{transform:scaleX(1)}}
+@keyframes sf-land{from{transform:translateX(-140px)}to{transform:translateX(0)}}
+@keyframes sf-monitor{from{transform:translateX(0)}to{transform:translateX(-28px)}}
+@media(prefers-reduced-motion:reduce){.forge-hero-scene :is(.forge-globe-longitudes,.forge-globe-land,.forge-hero-monitor-track){animation:none}}
