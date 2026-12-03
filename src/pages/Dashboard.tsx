@@ -39,6 +39,7 @@ import { generateDeterministicCandles } from '../lib/marketData';
 import { apiFetch, hasVerifiedOperatorSession } from '../lib/apiClient';
 import { auth } from '../lib/firebase';
 import type { BackendExecutionPipelineSnapshot } from '../lib/executionPipeline';
+import { selectInZoneWorkspaceSignals } from '../lib/workspaceSignalProjection';
 import { generateTopSignals, type TradingSignal } from '../lib/signals';
 import { runSmcVolumeProfileAgent, type SmcAgentAnalysis } from '../lib/smcAgent';
 import {
@@ -666,21 +667,35 @@ export function Dashboard() {
   const [cardAge,setCardAge]=useState<SignalAgeFilter>('ALL');
   const [cardNow,setCardNow]=useState(()=>Date.now());
   useEffect(()=>{const timer=window.setInterval(()=>setCardNow(Date.now()),15000);return()=>window.clearInterval(timer);},[]);
+  // Only the read-only display is rotated; the pinned tracking and history remain untouched.
+  const inZoneWorkspaceSignals = useMemo(
+    () => selectInZoneWorkspaceSignals(pipelineSnapshot, Math.max(cardNow, Date.now())),
+    [pipelineSnapshot, cardNow]
+  );
   const displayedSignalCards = useMemo(() => {
-    const items: Array<{ signal: TradingSignal; record: (typeof pinnedSignals)[number] | undefined }> =
-      pinnedSignals.map((rec) => ({ signal: rec.signal, record: rec }));
-    const seen = new Set(items.map((i) => `${i.signal.symbol}_${i.signal.direction}`));
-
-    for (const cand of combinedCandidateSignals) {
-      if (items.length >= MAX_PINNED_SIGNALS) break;
-      const key = `${cand.symbol}_${cand.direction}`;
-      if (seen.has(key)) continue;
-      seen.add(key);
-      items.push({ signal: cand, record: undefined });
-    }
-
-    return items.slice(0, MAX_PINNED_SIGNALS);
-  }, [pinnedSignals, combinedCandidateSignals]);
+    const byId = new Map<string, { signal: TradingSignal; record: (typeof pinnedSignals)[number] | undefined }>();
+    for (const cand of combinedCandidateSignals) byId.set(cand.id, {signal:cand,record:undefined});
+    for (const rec of pinnedSignals) byId.set(rec.signal.id, {signal:rec.signal,record:rec});
+    return inZoneWorkspaceSignals.flatMap(candidate => {
+      const item = byId.get(candidate.signalId);
+      if (!item || (item.record && isPinnedSignalResolved(item.record.status))) return [];
+      const sig = item.signal;
+      if (sig.symbol !== candidate.symbol || sig.direction !== candidate.direction ||
+          sig.analysisTimeframe !== candidate.timeframe || sig.entryPrice !== candidate.entryPrice) return [];
+      return [item];
+    });
+  }, [pinnedSignals, combinedCandidateSignals, inZoneWorkspaceSignals]);
+  const inspectedCurrentRecord = inspectedSignalState
+    ? pinnedSignals.find(rec => rec.signal.id === inspectedSignalState.signal.id) ?? inspectedSignalState.pinnedRecord
+    : undefined;
+  const inspectedEntryZone = inspectedSignalState
+    ? pipelineSnapshot?.activeAwaitingSignals.find(item =>
+      item.signalId === inspectedSignalState.signal.id &&
+      item.symbol === inspectedSignalState.signal.symbol &&
+      item.direction === inspectedSignalState.signal.direction &&
+      item.timeframe === inspectedSignalState.signal.analysisTimeframe &&
+      item.entryPrice === inspectedSignalState.signal.entryPrice)?.entryZone
+    : undefined;
   const timeFilteredCards=displayedSignalCards.filter(item=>matchesSignalTimeframe(item.signal.analysisTimeframe,cardTimeframe)&&matchesSignalAge(item.signal.generatedAt,cardAge,cardNow));
 
   return (
@@ -789,14 +804,14 @@ export function Dashboard() {
         {/* Active Signals Multi-Column Grid (6–12 Pre-Pump & AI Coordinator Signals) */}
         {panels.activeEntryZoneSignals && (
           <section
-            aria-label="Pinned Top AI Signals"
+            aria-label="Entry-zone AI signal workspace"
             data-testid="active-signals-grid-section"
             className="space-y-4"
           >
             <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
               <div>
                 <span className="text-xs text-slate-400">
-                  Permanently Pinned Until Final Outcome (TP3 Win or Wide ATR Trailing Stop) · Offloaded Intel Verified
+                  Entry-zone display only · Shared research pipeline, not verified execution · Pinned tracking retained separately
                 </span>
                 <h2 className="mt-0.5 font-display text-2xl font-bold text-white tracking-tight flex items-center gap-2">
                   <Lock className="h-5 w-5 text-cyan-400 shrink-0" aria-hidden="true" />
@@ -829,7 +844,7 @@ export function Dashboard() {
             </div>
 
             <div className="flex flex-wrap items-center gap-3 text-xs text-slate-300"><label>Analysis timeframe <select value={cardTimeframe} onChange={e=>setCardTimeframe(e.target.value as SignalTimeframeFilter)} className="rounded border border-slate-700 bg-[#0d1527] p-2"><option value="ALL">All</option>{['15m','1h','4h','1d','UNKNOWN'].map(tf=><option key={tf} value={tf}>{tf.toUpperCase()}</option>)}</select></label><label>Signal age <select value={cardAge} onChange={e=>setCardAge(e.target.value as SignalAgeFilter)} className="rounded border border-slate-700 bg-[#0d1527] p-2"><option value="ALL">Any time</option><option value="15M">Last 15m</option><option value="1H">Last 1h</option><option value="24H">Last 24h</option><option value="7D">Last 7 days</option><option value="30D">Last 30 days</option></select></label></div>
-            {!timeFilteredCards.length&&<p className="text-xs text-slate-400">No signals match these time filters.</p>}
+            {!timeFilteredCards.length&&<p className="text-xs text-slate-400">No matching in-zone signals from the current backend snapshot and filters. Tracking and history remain intact.</p>}
             <div
               data-testid="active-signals-grid"
               className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4"
@@ -934,7 +949,8 @@ export function Dashboard() {
       <SignalDetailModal
         signal={inspectedSignalState?.signal ?? null}
         layoutId={inspectedSignalState?.layoutId ?? null}
-        pinnedRecord={inspectedSignalState?.pinnedRecord}
+        pinnedRecord={inspectedCurrentRecord}
+        entryZone={inspectedEntryZone}
         onClose={() => setInspectedSignalState(null)}
         onExecuteBuy={handleModalBuyRoute}
         onOpenRiskCalc={setActiveRiskSignal}
