@@ -60,7 +60,7 @@ try {
       const artwork=hero.locator('img');
       await artwork.evaluate(async img=>{await img.decode();});
       assert.ok(await artwork.evaluate(img=>img.complete&&img.naturalWidth>0&&img.naturalHeight>0),'Sentinel image must decode');
-      assert.equal(await hero.locator('svg').count(),0,'Hero must not apply sticker overlays');
+      assert.equal(await hero.locator('.forge-hero-hologram svg').count(),1,'Decorative globe must render alongside unchanged robot artwork');
       const asset=await context.request.get(base+'/Neon%20Signal%20Forge%20Trading%20Robot.png');
       assert.equal(asset.status(),200);
       assert.match(asset.headers()['content-type'],/image\/png/i);
@@ -69,7 +69,11 @@ try {
       assert.equal(await footer.locator('li').count(),6);
       assert.equal(await footer.locator('a').count(),0);
       assert.equal(await page.locator('footer').getByText(/Built with assistance from ChatGPT|Co-developed with Gemini/).count(),0);
-      assert.equal(await hero.locator('.forge-sentinel-light').evaluate(el=>getComputedStyle(el).animationName),'none');
+      assert.equal(await hero.locator('.forge-globe-land').evaluate(el=>getComputedStyle(el).animationName),'none','Reduced-motion preference must stop globe motion');
+      await hero.getByRole('button',{name:'Pause motion'}).click();
+      assert.equal(await hero.getAttribute('data-motion'),'paused');
+      await hero.getByRole('button',{name:'Resume motion'}).click();
+      assert.equal(await hero.getAttribute('data-motion'),'running');
       for(const theme of ['Dark Forge','Light Forge']){
         await page.getByRole('button',{name:theme,exact:true}).click();
         assert.ok(await artwork.isVisible());
@@ -134,8 +138,8 @@ try {
       const dark=await readPalette();
       await page.getByRole('button',{name:'Light Forge',exact:true}).click();
       const light=await readPalette();
-      assert.deepEqual(dark,['rgb(246, 241, 233)','rgb(210, 166, 106)']);
-      assert.deepEqual(light,['rgb(38, 40, 42)','rgb(131, 89, 46)']);
+      assert.deepEqual(dark,['rgb(233, 237, 241)','rgb(243, 155, 36)']);
+      assert.deepEqual(light,['rgb(34, 39, 45)','rgb(185, 99, 12)']);
       await page.goto(base+'/pricing',{waitUntil:'domcontentloaded'});
       await page.getByTestId('forge-brand-mark').waitFor({state:'visible'});
       await page.getByRole('heading',{name:'A workspace that grows with you.'}).waitFor({timeout:30000});
@@ -148,10 +152,10 @@ try {
       await shell.waitFor({state:'visible',timeout:30000});
       await page.getByRole('heading',{name:'Sign In to Signal Forge'}).waitFor();
       assert.equal(await shell.getAttribute('data-forge-theme'),'light');
-      assert.equal(await shell.evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(246, 244, 240)');
+      assert.equal(await shell.evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(244, 245, 247)');
       const authCard=page.locator('.forge-auth-card');
-      assert.equal(await authCard.evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(252, 250, 246)');
-      assert.equal(await authCard.locator('h1').evaluate(el=>getComputedStyle(el).color),'rgb(38, 40, 42)');
+      assert.equal(await authCard.evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(255, 255, 255)');
+      assert.equal(await authCard.locator('h1').evaluate(el=>getComputedStyle(el).color),'rgb(34, 39, 45)');
       await page.getByTestId('global-forge-theme-switch').click();
       assert.equal(await shell.getAttribute('data-forge-theme'),'dark');
       await page.goto(base+'/pricing',{waitUntil:'domcontentloaded'});
