@@ -6,13 +6,16 @@ export interface SignalCandleChartProps {
   candles: readonly Candle[];
   entryPrice?: number | null;
   stopLoss?: number | null;
+  trailingStopLoss?: number | null;
+  entryZone?: { low: number; high: number } | null;
+  direction?: 'BUY' | 'SELL';
   takeProfits?: readonly number[];
   dataQuality?: 'LIVE' | 'CACHED' | 'STALE' | 'SIMULATED' | 'UNAVAILABLE';
 }
 
 /** Read-only, signal-specific candles. Never substitute fabricated live candles. */
 export function SignalCandleChart({
-  candles, entryPrice, stopLoss, takeProfits = [], dataQuality = 'UNAVAILABLE',
+  candles, entryPrice, stopLoss, trailingStopLoss, entryZone, direction, takeProfits = [], dataQuality = 'UNAVAILABLE',
 }: SignalCandleChartProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const cleaned = candles.filter(c =>
@@ -47,9 +50,12 @@ export function SignalCandleChart({
       open: c.open, high: c.high, low: c.low, close: c.close,
     })));
     const lines = [
-      { price: entryPrice, title: 'ENTRY', color: '#eab308' },
+      { price: entryPrice, title: direction ? `${direction} ENTRY` : 'ENTRY', color: '#b0bec5' },
+      { price: entryZone?.low, title: 'ZONE LOW', color: '#94a3b8' },
+      { price: entryZone?.high, title: 'ZONE HIGH', color: '#94a3b8' },
       { price: stopLoss, title: 'STOP LOSS', color: '#ef4444' },
-      ...takeProfits.slice(0, 5).map((price, i) => ({ price, title: `TP${i + 1}`, color: '#22c55e' })),
+      { price: trailingStopLoss, title: 'TRAILING SL', color: '#f59e0b' },
+      ...takeProfits.slice(0, 5).map((price, i) => ({ price, title: `${direction === 'BUY' ? 'SELL ' : direction === 'SELL' ? 'BUY ' : ''}TP${i + 1}`, color: '#22c55e' })),
     ];
     for (const line of lines) {
       if (typeof line.price === 'number' && Number.isFinite(line.price) && line.price > 0) {
@@ -61,7 +67,7 @@ export function SignalCandleChart({
     }
     chart.timeScale().fitContent();
     return () => chart.remove();
-  }, [candles, entryPrice, stopLoss, takeProfits, hasCandles]);
+  }, [candles, entryPrice, stopLoss, trailingStopLoss, entryZone?.low, entryZone?.high, direction, takeProfits, hasCandles]);
 
   if (!hasCandles) {
     return <div role="status" className="flex h-full min-h-48 items-center justify-center rounded-lg border border-slate-700 p-4 text-center text-sm text-slate-400">
