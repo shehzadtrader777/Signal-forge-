@@ -39,7 +39,8 @@ export function inspectClosedResearchSetup(coin:CoinMeta,tf:Timeframe,snapshot:{
  const levels=[draft.entryPrice,...draft.takeProfits];
  if(sign*(draft.entryPrice-draft.stopLoss)<=0||levels.slice(1).some((p,i)=>sign*(p-levels[i])<=0))return null;
  const entryZone=computeEntryZoneBounds(draft.entryPrice,.42);
- if(last.close<entryZone.low||last.close>entryZone.high)return null;
+ if(!Number.isFinite(entryZone.low)||!Number.isFinite(entryZone.high)||entryZone.low<=0||entryZone.high<entryZone.low)return null;
+ // A qualifying setup may wait outside its zone; only a later fresh spot quote activates display.
  // Timestamp is the observed candle close, not a new live signal timestamp on each refresh.
  const signal:TradingSignal={...draft,id:'closed-research:'+coin.symbol+':'+tf+':'+observedAtMs+':'+draft.direction,
   generatedAt:new Date(observedAtMs).toISOString(),analysisTimeframe:tf,executionEligible:false,recommendedLeverage:undefined};
