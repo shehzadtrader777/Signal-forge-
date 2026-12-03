@@ -1,3 +1,4 @@
+import { readResearchCandles } from '../lib/researchCandleReader';
 import { useForgeAppearance } from '../context/ForgeAppearance';
 import { rankDisplayCoins } from '../lib/workspaceMarketUniverse';
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
@@ -17,7 +18,6 @@ import { ArrowUpRight, TrendingDown, TrendingUp } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import {
   TRACKED_COINS,
-  fetchCoinCandles,
   formatCompactUsd,
   formatCryptoPrice,
   type Candle,
@@ -195,7 +195,7 @@ export const PublicLiveMarketOverview = memo(function PublicLiveMarketOverview()
     emaSeriesRef.current?.setData([]);
     lastLiveTickKeyRef.current = '';
 
-    fetchCoinCandles(selectedSymbol, timeframe, 120, activePriceRef.current, abortCtrl.signal)
+    readResearchCandles(selectedSymbol, timeframe, 120)
       .then((res) => {
         if (!mounted) return;
         if (res.source !== 'binance') {setCandles([]);setDataSource('cache');setLoading(false);return;}
