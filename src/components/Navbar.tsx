@@ -57,9 +57,9 @@ export function Navbar({ onOpenSideMenu }: NavbarProps) {
   return (
     <header
       data-testid="app-navbar"
-      className="sticky top-0 z-40 border-b border-slate-800/80 bg-[#0a0e1a]/95 backdrop-blur-md"
+      className="sticky top-0 z-40 border-b border-slate-800/80 bg-[var(--sf-panel)]"
     >
-      <div className="mx-auto flex max-w-[1440px] items-center justify-between gap-2 lg:gap-4 px-3 py-3 sm:px-6 lg:px-8">
+      <div className="mx-auto flex max-w-[1440px] items-center justify-between flex-wrap gap-2 lg:gap-4 px-3 py-3 sm:px-6 lg:px-8">
         {/* Zone 1: Menu Trigger + Brand Mark */}
         <div className="flex items-center gap-2.5 shrink-0">
           <button
@@ -67,15 +67,15 @@ export function Navbar({ onOpenSideMenu }: NavbarProps) {
             data-testid="open-side-menu-btn"
             onClick={onOpenSideMenu}
             aria-label="Open Main Side Menu"
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-800 bg-[#111827] px-2.5 py-1.5 text-xs font-semibold text-slate-200 hover:border-[#3b82f6] hover:text-white transition-colors cursor-pointer whitespace-nowrap shrink-0"
+            className="forge-chrome-control inline-flex items-center gap-1.5 px-2.5 text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0"
           >
-            <Menu className="h-4 w-4 text-[#3b82f6]" aria-hidden="true" />
+            <Menu className="h-4 w-4" aria-hidden="true" />
             <span className="hidden sm:inline">Menu</span>
           </button>
 
           <Link
             to="/"
-            className="flex items-center gap-2.5 whitespace-nowrap shrink-0 text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3b82f6] rounded-md"
+            className="flex items-center gap-2.5 whitespace-nowrap shrink-0 text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--sf-accent)] rounded-md"
           >
             <ForgeBrandMark className="h-8 w-8" />
             <span className="font-display text-sm sm:text-lg font-bold tracking-tight text-white">
@@ -87,7 +87,7 @@ export function Navbar({ onOpenSideMenu }: NavbarProps) {
         {/* Zone 2: Clean Public or Signed-In Navigation Links */}
         <nav
           aria-label="Primary Navigation"
-          className="hidden lg:flex min-w-0 overflow-x-auto items-center gap-3 xl:gap-4 text-[13px] font-medium"
+          className="hidden lg:flex order-last xl:order-none w-full xl:w-auto min-w-0 overflow-x-auto items-center gap-1 text-[13px] font-medium"
         >
           {visibleNavItems.map((item) => (
             <NavLink
@@ -95,10 +95,10 @@ export function Navbar({ onOpenSideMenu }: NavbarProps) {
               to={item.to}
               end={item.end}
               className={({ isActive }) =>
-                `whitespace-nowrap shrink-0 py-1 border-b-2 transition-colors duration-150 ${
+                `forge-chrome-control inline-flex items-center whitespace-nowrap shrink-0 px-2.5 transition-colors duration-150 ${
                   isActive
-                    ? 'border-cyan-400 text-white'
-                    : 'border-transparent text-slate-400 hover:text-slate-100 hover:border-slate-700'
+                    ? 'border-[var(--sf-muted)] text-[var(--sf-ink)]'
+                    : 'text-[var(--sf-muted)]'
                 }`
               }
             >
@@ -116,7 +116,7 @@ export function Navbar({ onOpenSideMenu }: NavbarProps) {
             type="button"
             onClick={handleAuthAction}
             data-testid="nav-auth-btn"
-            className="inline-flex items-center justify-center rounded-lg forge-primary-action px-3 sm:px-4 py-2 text-xs font-semibold text-white hover:bg-blue-500 transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+            className="inline-flex items-center justify-center rounded-lg forge-primary-action px-3 sm:px-4 py-2 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--sf-accent)]"
           >
             {user ? `Sign Out (${user.displayName?.split(' ')[0] || 'Trader'})` : 'Sign In'}
           </button>
