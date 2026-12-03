@@ -1,3 +1,4 @@
+import { useForgeAppearance } from '../context/ForgeAppearance';
 import { rankDisplayCoins } from '../lib/workspaceMarketUniverse';
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -54,6 +55,7 @@ export const PublicLiveMarketOverview = memo(function PublicLiveMarketOverview()
 
   const containerRef = useRef<HTMLDivElement | null>(null);
   const chartRef = useRef<IChartApi | null>(null);
+  const {theme:chartTheme}=useForgeAppearance();
   const candleSeriesRef = useRef<ISeriesApi<'Candlestick'> | null>(null);
   const volumeSeriesRef = useRef<ISeriesApi<'Histogram'> | null>(null);
   const emaSeriesRef = useRef<ISeriesApi<'Line'> | null>(null);
@@ -164,6 +166,19 @@ export const PublicLiveMarketOverview = memo(function PublicLiveMarketOverview()
       chartRef.current = null;
     };
   }, []);
+
+  // Theme changes update chart chrome without clearing data or changing market state.
+  useEffect(()=>{
+    const light=chartTheme==='light';
+    const bg=light?'#ffffff':'#161a1f',ink=light?'#59636e':'#a2abb5',line=light?'#e2e5e9':'#30363d';
+    chartRef.current?.applyOptions({
+      layout:{background:{type:ColorType.Solid,color:bg},textColor:ink,fontFamily:'Inter, Arial, sans-serif'},
+      grid:{vertLines:{color:line},horzLines:{color:line}},
+      rightPriceScale:{borderColor:line},timeScale:{borderColor:line},
+      crosshair:{vertLine:{color:ink,labelBackgroundColor:light?'#59636e':'#30363d'},horzLine:{color:ink,labelBackgroundColor:light?'#59636e':'#30363d'}}
+    });
+  },[chartTheme]);
+
 
   // Fetch verified historical candles when symbol or timeframe changes
   useEffect(() => {
