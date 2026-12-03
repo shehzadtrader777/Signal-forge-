@@ -1,4 +1,6 @@
-import { memo, useCallback, useState } from 'react';
+import { memo, useCallback, useEffect, useState } from 'react';
+import { selectInZoneWorkspaceSignals } from '../lib/workspaceSignalProjection';
+import { SignalTimeMetadata } from './SignalTimeMetadata';
 import {
   CheckCircle2,
   Crosshair,
@@ -89,7 +91,12 @@ export const EntryZoneAndExecutionPanel = memo(function EntryZoneAndExecutionPan
     }
   }, [onSnapshotUpdated]);
 
-  const activeSignals = snapshot?.activeAwaitingSignals ?? [];
+  const [displayClock,setDisplayClock] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = window.setInterval(() => setDisplayClock(Date.now()), 15000);
+    return () => window.clearInterval(timer);
+  }, []);
+  const activeSignals = selectInZoneWorkspaceSignals(snapshot, Math.max(displayClock, Date.now()));
   const executedLogs = snapshot?.executedOrdersLog ?? [];
   const tgStab = snapshot?.telegramStabilizer;
 
@@ -134,25 +141,24 @@ export const EntryZoneAndExecutionPanel = memo(function EntryZoneAndExecutionPan
                 </span>
                 <span aria-hidden="true">·</span>
                 <span className="font-mono tabular-nums">
-                  {activeSignals.length} awaiting entry · {executedLogs.length} transitioned to logs
+                  {activeSignals.length} in-zone displays · {snapshot?.activeAwaitingSignals?.length ?? 0} tracked candidates
                 </span>
               </div>
               <h2 className="mt-1 font-display text-lg font-bold text-white flex items-center gap-2">
                 <Crosshair className="h-5 w-5 text-cyan-400 shrink-0" aria-hidden="true" />
-                <span>Entry-Zone Gated Signal Cards (Active Until Executed)</span>
+                <span>Entry-Zone Signal Cards (Shared Research)</span>
               </h2>
             </div>
 
             <span className="font-mono text-[11px] text-slate-400 whitespace-nowrap">
-              Auto-executes &amp; archives on zone fill
+              Display ranking only · tracking retained
             </span>
           </div>
 
           <div className="p-5">
             {activeSignals.length === 0 ? (
               <div className="py-6 text-center text-xs text-slate-400">
-                All active Entry-Zone signals have executed and transitioned cleanly to Backend
-                Execution Logs. Awaiting next validated setup...
+                No current in-zone candidates to display. Waiting and historical records are retained.
               </div>
             ) : (
               <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
@@ -185,6 +191,7 @@ export const EntryZoneAndExecutionPanel = memo(function EntryZoneAndExecutionPan
                             >
                               {item.symbol}
                             </button>
+                            <SignalTimeMetadata timeframe={item.timeframe} timestamp={item.createdAt}/>
                           </div>
                           <span
                             className={`font-mono text-xs font-bold ${
