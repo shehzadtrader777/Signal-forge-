@@ -14,7 +14,6 @@ import './styles/forgeGlobal.css';
 import { Navbar } from './components/Navbar';
 import { SideMenuDrawer } from './components/SideMenuDrawer';
 import { GlobalAppLiveBar } from './components/GlobalAppLiveBar';
-import { LivePriceStrip } from './components/LivePriceStrip';
 import { FloatingWidgetDock } from './components/FloatingWidgetDock';
 import { MaintenanceBannerAndGate } from './components/MaintenanceBannerAndGate';
 import {
@@ -166,7 +165,6 @@ function AppShell() {
       <Navbar onOpenSideMenu={handleOpenSideMenu} />
       <SideMenuDrawer open={sideMenuOpen} onClose={handleCloseSideMenu} />
       {!isPublicHomepage && <GlobalAppLiveBar />}
-      <LivePriceStrip />
 
       <main className="flex-1 pb-24 sm:pb-20">
         <MaintenanceBannerAndGate>
