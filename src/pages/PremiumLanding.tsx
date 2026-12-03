@@ -16,7 +16,7 @@ import { GuideOnlyAssistant } from '../components/GuideOnlyAssistant';
 export function PremiumLanding() {
   const {theme,changeTheme}=useForgeAppearance();
   return (
-    <div className="neo-page" data-neo-theme={theme}>
+    <div className="neo-page" data-neo-theme={theme} data-forge-theme={theme} data-design-variant="INSTITUTIONAL_SLATE">
       <div className="neo-container">
         <header className="neo-topbar" aria-label="Welcome navigation">
           <Link to="/welcome" className="neo-brand"><ForgeBrandMark className="h-[34px] w-[34px]" animate /> Signal Forge</Link>
