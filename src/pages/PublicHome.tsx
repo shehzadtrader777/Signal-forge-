@@ -13,12 +13,10 @@ import { formatCryptoPrice } from '../lib/marketData';
 import { PLATFORM_SUBSYSTEM_REGISTRY } from '../lib/platformArchitecture';
 import {
   SEEDED_CANONICAL_TRADE_LEDGER,
-  adaptPublicVerifiedTradeToLifecycle,
   summarizeVerifiedPerformance,
   type CanonicalTradeRecord,
 } from '../lib/tradeLifecycleLedger';
 import { useCommandControlStore } from '../store/useCommandControlStore';
-import { useTradingArchitectureStore } from '../store/useTradingArchitectureStore';
 import { NewsIntelligencePreview } from '../components/NewsIntelligencePreview';
 import { MarketExpansionRoadmap } from '../components/MarketExpansionRoadmap';
 import { PublicLiveMarketOverview } from '../components/PublicLiveMarketOverview';
@@ -55,11 +53,9 @@ const HOW_IT_WORKS_STEPS = [
 export function PublicHome() {
   const { user } = useApp();
   const setVoiceOverlayOpen = useCommandControlStore((s) => s.setVoiceOverlayOpen);
-  const storeVerifiedTrades = useTradingArchitectureStore((s) => s.verifiedTrades);
 
-  const [apiRecords, setApiRecords] = useState<CanonicalTradeRecord[]>([
-    ...SEEDED_CANONICAL_TRADE_LEDGER,
-  ]);
+  const [apiRecords, setApiRecords] = useState<CanonicalTradeRecord[]>([]);
+  const [publicFeedAvailable,setPublicFeedAvailable]=useState(false);
   const [requestedVerifyId, setRequestedVerifyId] = useState<string | null>(() => {
     if (typeof window === 'undefined') return null;
     const qp = new URLSearchParams(window.location.search).get('tradeId');
@@ -69,32 +65,23 @@ export function PublicHome() {
 
   useEffect(() => {
     let active = true;
-    fetch('/api/public/trade-ledger')
-      .then((res) => res.json())
+    fetch('/api/public/trade-ledger', {cache:'no-store'})
+      .then((res) => {if(!res.ok)throw Error('PUBLIC_LEDGER_UNAVAILABLE');return res.json();})
       .then((data) => {
         if (!active) return;
-        if (data?.ok && Array.isArray(data.records) && data.records.length > 0) {
-          setApiRecords(data.records);
+        if (data?.ok === true && Array.isArray(data.records)) {
+          const seedIds=new Set(SEEDED_CANONICAL_TRADE_LEDGER.map(r=>r.tradeId));
+          setApiRecords(data.records.filter((r:CanonicalTradeRecord)=>r && typeof r.tradeId==='string' && !seedIds.has(r.tradeId) && ['PAPER','DEMO'].includes(r.tradingMode)));
+          setPublicFeedAvailable(true);
         }
       })
-      .catch(() => undefined);
+      .catch(() => {if(active)setPublicFeedAvailable(false);});
     return () => {
       active = false;
     };
   }, []);
 
-  const ledgerRecords = useMemo<CanonicalTradeRecord[]>(() => {
-    const map = new Map<string, CanonicalTradeRecord>();
-    for (const rec of apiRecords) {
-      map.set(rec.tradeId, rec);
-    }
-    for (const vt of storeVerifiedTrades) {
-      if (!map.has(vt.tradeId)) {
-        map.set(vt.tradeId, adaptPublicVerifiedTradeToLifecycle(vt));
-      }
-    }
-    return Array.from(map.values());
-  }, [apiRecords, storeVerifiedTrades]);
+  const ledgerRecords = useMemo(()=>Array.from(new Map(apiRecords.map(r=>[r.tradeId,r])).values()),[apiRecords]);
 
   const performance = useMemo(
     () => summarizeVerifiedPerformance(ledgerRecords),
@@ -312,14 +299,14 @@ export function PublicHome() {
           <div className="border-b border-slate-800 bg-[#0d1323] px-5 py-4 flex flex-wrap items-center justify-between gap-2">
             <div>
               <div className="font-mono text-xs text-emerald-400">
-                Executed Ledger · Paper &amp; Demo Verification
+                Public research ledger · Paper &amp; Demo only
               </div>
               <h2 className="font-display text-lg font-bold text-white">
-                Verified Executed Performance Summary
+                Published Paper / Demo Performance
               </h2>
             </div>
             <span className="font-mono text-[11px] text-slate-400">
-              Mode Split: {performance.modeBreakdown.PAPER} PAPER · {performance.modeBreakdown.DEMO} DEMO · {performance.modeBreakdown.LIVE} LIVE
+              Mode Split: {publicFeedAvailable?performance.modeBreakdown.PAPER:'—'} PAPER · {publicFeedAvailable?performance.modeBreakdown.DEMO:'—'} DEMO · LIVE locked
             </span>
           </div>
 
@@ -328,13 +315,13 @@ export function PublicHome() {
               <div className="rounded-lg border border-slate-800 bg-[#0d1323] p-3">
                 <dt className="font-sans text-[11px] text-slate-400">Closed Executed</dt>
                 <dd className="mt-1 text-lg font-bold text-white">
-                  {performance.closedExecutedCount}
+                  {publicFeedAvailable?performance.closedExecutedCount:'—'}
                 </dd>
               </div>
               <div className="rounded-lg border border-slate-800 bg-[#0d1323] p-3">
-                <dt className="font-sans text-[11px] text-slate-400">Verified Win Rate</dt>
+                <dt className="font-sans text-[11px] text-slate-400">Reported Win Rate</dt>
                 <dd className="mt-1 text-lg font-bold text-emerald-400">
-                  {performance.verifiedWinRatePct !== null
+                  {publicFeedAvailable && performance.verifiedWinRatePct !== null
                     ? `${performance.verifiedWinRatePct}%`
                     : '—'}
                 </dd>
@@ -348,8 +335,141 @@ export function PublicHome() {
                       : 'text-rose-400'
                   }`}
                 >
-                  {performance.netRealizedPnlAfterFeesUsd >= 0 ? '+' : ''}$
-                  {performance.netRealizedPnlAfterFeesUsd.toFixed(2)}
+                  {publicFeedAvailable && performance.closedExecutedCount>0 ? (performance.netRealizedPnlAfterFeesUsd>=0?'+':'−')+'
+                </dd>
+              </div>
+              <div className="rounded-lg border border-slate-800 bg-[#0d1323] p-3">
+                <dt className="font-sans text-[11px] text-slate-400">Published Signals (Excluded)</dt>
+                <dd className="mt-1 text-lg font-bold text-slate-300">
+                  {publicFeedAvailable?performance.publishedSignalsCount:'—'}
+                </dd>
+              </div>
+            </dl>
+
+            <div className="overflow-x-auto rounded-lg border border-slate-800">
+              <table className="w-full text-left text-xs">
+                <thead className="border-b border-slate-800 bg-[#0d1323] text-[11px] text-slate-400">
+                  <tr>
+                    <th className="px-3 py-2 font-medium">Trade ID</th>
+                    <th className="px-3 py-2 font-medium">Pair / Mode</th>
+                    <th className="px-3 py-2 font-medium text-right">Status</th>
+                    <th className="px-3 py-2 font-medium text-right">Fees</th>
+                    <th className="px-3 py-2 font-medium text-right">Realized PnL</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-800/70 font-mono tabular-nums">
+                  {executedTrades.map((tr) => (
+                    <tr key={tr.tradeId} className="hover:bg-slate-800/35">
+                      <td className="px-3 py-2.5">
+                        <button
+                          type="button"
+                          onClick={() => handleInspectTradeOnChart(tr.tradeId)}
+                          className="text-blue-300 hover:text-blue-200 font-semibold underline-offset-2 hover:underline cursor-pointer"
+                        >
+                          {tr.tradeId}
+                        </button>
+                      </td>
+                      <td className="px-3 py-2.5 text-slate-200">
+                        {tr.pair} · {tr.exchange} ({tr.tradingMode})
+                      </td>
+                      <td className="px-3 py-2.5 text-right text-slate-300">
+                        {tr.executionStatus.replace(/_/g, ' ')}
+                      </td>
+                      <td className="px-3 py-2.5 text-right text-slate-400">
+                        {tr.feesUsd !== null ? `$${tr.feesUsd.toFixed(2)}` : '—'}
+                      </td>
+                      <td
+                        className={`px-3 py-2.5 text-right font-semibold ${
+                          tr.realizedPnlUsd === null
+                            ? 'text-slate-400'
+                            : tr.realizedPnlUsd >= 0
+                            ? 'text-emerald-400'
+                            : 'text-rose-400'
+                        }`}
+                      >
+                        {tr.realizedPnlUsd !== null
+                          ? `${tr.realizedPnlUsd >= 0 ? '+' : ''}$${tr.realizedPnlUsd.toFixed(2)}`
+                          : 'Open Position'}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            <p className="text-[11px] leading-relaxed text-slate-400 flex items-start gap-2">
+              <Clock className="mt-0.5 h-3.5 w-3.5 text-slate-500 shrink-0" aria-hidden="true" />
+              <span>Server-published research records only; seeded examples and browser account records are excluded. Independent settlement verification is unavailable. Paper/Demo results are not real-money returns. {!publicFeedAvailable?'Public feed unavailable.':ledgerRecords.length===0?'No non-example public records yet.':''}</span>
+            </p>
+          </div>
+        </div>
+      </section>
+
+      {/* 5. Features & How It Works */}
+      <section aria-label="How Signal Forge Works" className="space-y-5">
+        <div className="max-w-2xl">
+          <div className="font-mono text-xs text-blue-400">Platform Architecture</div>
+          <h2 className="font-display text-xl sm:text-2xl font-bold text-white tracking-tight">
+            How Signal Forge Moves From Market Feed to Audited Execution
+          </h2>
+        </div>
+
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+          {HOW_IT_WORKS_STEPS.map((step) => (
+            <article
+              key={step.num}
+              className="rounded-xl border border-slate-800 bg-[#111827] p-5 space-y-2"
+            >
+              <div className="font-mono text-xs font-bold text-blue-400">{step.num}.</div>
+              <h3 className="font-display text-base font-bold text-white">{step.title}</h3>
+              <p className="text-xs leading-relaxed text-slate-400">{step.description}</p>
+            </article>
+          ))}
+        </div>
+      </section>
+
+      <MarketExpansionRoadmap />
+      <NewsIntelligencePreview />
+
+      {/* 6. Risk Disclosures & Account Access */}
+      <section
+        aria-label="Risk Disclosure and Account Access"
+        className="rounded-xl border border-slate-800 bg-[#0d1323] p-6 grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-center"
+      >
+        <div className="lg:col-span-8 space-y-2">
+          <div className="flex items-center gap-2 text-amber-300 text-xs font-semibold">
+            <ShieldAlert className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>Important Risk Disclosure &amp; Execution Safeguards</span>
+          </div>
+          <p className="text-xs leading-relaxed text-slate-300">
+            Cryptocurrency spot and derivatives trading carries substantial risk of capital loss. Signal Forge provides automated analytical tooling, Paper/Demo simulation environments, and risk-gated execution workflows for informational and operational support — never guaranteed profit or financial advice. Real-money live trading is locked. Authentication, OTP and credentials alone cannot unlock it.
+          </p>
+        </div>
+        <div className="lg:col-span-4 flex flex-wrap lg:justify-end gap-3">
+          <Link
+            to="/login"
+            className="inline-flex items-center gap-2 rounded-lg bg-[#3b82f6] px-4 py-2.5 text-xs font-semibold text-white hover:bg-blue-500 transition-colors whitespace-nowrap"
+          >
+            <ShieldCheck className="h-4 w-4" aria-hidden="true" />
+            <span>{user ? 'Account Settings' : 'Sign In / Sign Up'}</span>
+          </Link>
+          <Link
+            to="/dashboard"
+            className="inline-flex items-center gap-2 rounded-lg border border-slate-700 bg-[#111827] px-4 py-2.5 text-xs font-semibold text-slate-200 hover:border-slate-500 hover:text-white transition-colors whitespace-nowrap"
+          >
+            <span>Enter Workspace</span>
+          </Link>
+        </div>
+      </section>
+
+      <section id="pricing" aria-label="Plan overview" className="rounded-xl border border-[var(--sf-line)] bg-[var(--sf-panel)] p-6"><h2 className="font-display text-xl font-semibold">Choose your workspace</h2><p className="mt-2 text-sm text-slate-400">Explore planned access categories. Subscription pricing is not yet approved.</p><div className="mt-4 grid gap-3 sm:grid-cols-3">{['Explore','Research workspace','Advanced workspace'].map(label=><article key={label} className="forge-surface rounded-lg border p-4"><h3 className="font-semibold">{label}</h3><p className="mt-2 text-xs text-slate-400">{label==='Explore'?'Public feature overview':'Planned access · pricing pending'}</p><Link to="/pricing" className="forge-chrome-control mt-3 inline-flex items-center px-3 text-xs font-semibold">View plan details</Link></article>)}</div></section>
+
+      {/* Lightweight Animated AI Welcome Assistant anchored above existing bottom-right widget */}
+      <AiWelcomeAssistant reopenSignal={welcomeReopenSignal} />
+    </div>
+  );
+}
++Math.abs(performance.netRealizedPnlAfterFeesUsd).toFixed(2) : '—'}
                 </dd>
               </div>
               <div className="rounded-lg border border-slate-800 bg-[#0d1323] p-3">
