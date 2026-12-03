@@ -104,11 +104,11 @@ export const LivePriceStrip = memo(function LivePriceStrip({compact=false}:{comp
         </div>
 
         {/* Continuously Animated Seamless Marquee Track */}
-        <div className="forge-ticker-marquee forge-ticker-mask relative flex-1 min-w-0 overflow-hidden py-0.5">
+        <div className="forge-ticker-marquee forge-ticker-mask relative flex-1 min-w-0 overflow-x-auto py-0.5">
           <div
             data-testid="live-ticker-marquee-track"
             className="forge-ticker-track items-center gap-2"
-            style={paused?{animationPlayState:"paused"}:undefined}
+            style={paused?{animation:"none"}:undefined}
           >
             {[0, 1].map((dupIndex) => (
               <div
