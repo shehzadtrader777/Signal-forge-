@@ -1,10 +1,12 @@
 import { memo, useMemo } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { RefreshCw } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { TRACKED_COINS, formatCryptoPrice } from '../lib/marketData';
 
 export const LivePriceStrip = memo(function LivePriceStrip() {
   const {
+    user,
     tickers,
     selectedSymbol,
     setSelectedSymbol,
@@ -14,6 +16,20 @@ export const LivePriceStrip = memo(function LivePriceStrip() {
     resyncing,
     resyncAllTelemetry,
   } = useApp();
+
+  const location = useLocation();
+  const navigate = useNavigate();
+  const openAssetChart = (symbol: string) => {
+    setSelectedSymbol(symbol);
+    const chart = document.getElementById('live-market-overview') ?? document.getElementById('workspace-market-chart');
+    if (chart) {
+      chart.scrollIntoView({behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'start'});
+      return;
+    }
+    // Use existing routes; do not alter trading mode or issue orders.
+    const publicPage = !user || location.pathname === '/home' || location.pathname === '/welcome';
+    navigate(publicPage ? '/home#live-market-overview' : '/dashboard#workspace-market-chart');
+  };
 
   const latencyReadout = telemetryMetrics.lastLatencyMs || telemetryMetrics.avgLatencyMs;
 
@@ -73,7 +89,7 @@ export const LivePriceStrip = memo(function LivePriceStrip() {
             disabled={resyncing}
             aria-label="Force telemetry resync"
             title="Flush WebSocket buffers, enforce deterministic fallback, and force immediate resync"
-            className="inline-flex items-center gap-1 rounded-md border border-slate-800 bg-[#111827] px-2 py-1 text-[11px] font-medium text-slate-300 hover:border-[#3b82f6] hover:text-white disabled:opacity-60 cursor-pointer whitespace-nowrap"
+            className="forge-chrome-control inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium text-slate-300 hover:border-[#3b82f6] hover:text-white disabled:opacity-60 cursor-pointer whitespace-nowrap"
           >
             <RefreshCw
               className={`h-3 w-3 ${resyncing ? 'animate-spin text-[#3b82f6]' : ''}`}
@@ -104,10 +120,11 @@ export const LivePriceStrip = memo(function LivePriceStrip() {
                       key={`${dupIndex}-${item.symbol}`}
                       type="button"
                       tabIndex={dupIndex === 1 ? -1 : 0}
-                      onClick={() => setSelectedSymbol(item.symbol)}
-                      className={`flex items-center gap-2.5 rounded-lg px-3 py-1.5 text-left transition-colors whitespace-nowrap shrink-0 cursor-pointer border ${
+                      aria-pressed={isSelected}
+                      onClick={() => openAssetChart(item.symbol)}
+                      className={`forge-chrome-control flex items-center gap-2.5 px-3 py-1.5 text-left transition-colors whitespace-nowrap shrink-0 cursor-pointer border ${
                         isSelected
-                          ? 'border-[#3b82f6] bg-[#3b82f6]/15 text-white'
+                          ? 'border-[var(--sf-muted)] bg-[var(--sf-raised)] text-[var(--sf-ink)]'
                           : 'border-slate-800/80 bg-[#111827] text-slate-300 hover:border-slate-700 hover:text-white'
                       }`}
                     >
