@@ -20,6 +20,8 @@ import {
 import { PublicTradeSmartChart } from './PublicTradeSmartChart';
 import { AiChartScannerModal } from './AiChartScannerModal';
 
+import { SEEDED_CANONICAL_TRADE_LEDGER } from '../lib/tradeLifecycleLedger';
+
 interface PublicTradeIdVerificationProps {
   ledgerRecords: readonly CanonicalTradeRecord[];
   requestedTradeId?: string | null;
@@ -282,6 +284,7 @@ export function PublicTradeIdVerification({
           </div>
         ) : (
           <div data-testid="verified-trade-detail-panel" className="space-y-5">
+            <p role="status" className="rounded-lg border border-slate-700 p-3 text-xs text-slate-300">{SEEDED_CANONICAL_TRADE_LEDGER.some(r=>r.tradeId===verifiedTrade.tradeId)? "Illustrative seeded example. Not actual trading performance." : "Published trade record. Independent settlement verification is not established."}</p>
             {/* Environment & Trade Status Verification Banner */}
             {envInfo && pnlInfo && (
               <div
