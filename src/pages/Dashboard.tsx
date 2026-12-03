@@ -1,3 +1,4 @@
+import { SignalsOnlyResearchPanel } from '../components/SignalsOnlyResearchPanel';
 import { MarketChartSelection } from '../components/MarketChartSelection';
 import { inferSignalTimeframe, matchesSignalTimeframe, matchesSignalAge, type SignalTimeframeFilter, type SignalAgeFilter } from '../lib/signalTimeMetadata';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -749,12 +750,12 @@ export function Dashboard() {
             {panels.systemControls && <SystemControlsBar />}
 
             {/* Entry-Zone Validated Signal Cards & Zero-Clutter Backend Execution Logs */}
-            {(panels.activeEntryZoneSignals || panels.backendExecutionLogs || panels.prePumpSupportDesk) && <p className="text-xs text-slate-400">Shared owner-only pipeline · unverified execution state, not a personal ledger or verified settlement.</p>}
-            {(panels.activeEntryZoneSignals || panels.backendExecutionLogs) && (
+            {(panels.activeEntryZoneSignals || panels.backendExecutionLogs || panels.prePumpSupportDesk) && <p className="text-xs text-slate-400">Legacy owner-only demonstration pipeline · not verified research signals, personal ledger or settlement. Research signals appear separately below.</p>}
+            {panels.backendExecutionLogs && (
               <EntryZoneAndExecutionPanel
                 key={pipelineUid ?? 'signed-out'}
                 snapshot={pipelineSnapshot}
-                showActiveSignals={panels.activeEntryZoneSignals}
+                showActiveSignals={false}
                 showExecutionLogs={panels.backendExecutionLogs}
                 onSnapshotUpdated={refreshAfterPipelineMutation}
                 onSelectSymbol={setSelectedSymbol}
@@ -805,67 +806,8 @@ export function Dashboard() {
         <ExchangeControlCenter />
         <Link to="/settings?section=exchanges" className="inline-flex forge-primary-action rounded-lg px-4 py-2 text-sm font-semibold">Data provider diagnostics in Settings</Link>
 
-        {/* Active Signals Multi-Column Grid (6–12 Pre-Pump & AI Coordinator Signals) */}
-        {panels.activeEntryZoneSignals && (
-          <section
-            aria-label="Entry-zone AI signal workspace"
-            data-testid="active-signals-grid-section"
-            className="space-y-4"
-          >
-            <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
-              <div>
-                <span className="text-xs text-slate-400">
-                  Entry-zone display only · Shared research pipeline, not verified execution · Pinned tracking retained separately
-                </span>
-                <h2 className="mt-0.5 font-display text-2xl font-bold text-white tracking-tight flex items-center gap-2">
-                  <Lock className="h-5 w-5 text-cyan-400 shrink-0" aria-hidden="true" />
-                  <span>
-                    {timeFilteredCards.length} Pre-Pump &amp; AI Signals · Scan {timeframe}
-                  </span>
-                </h2>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2">
-                {resolvedPinnedCount > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => rotateResolvedPinned(combinedCandidateSignals, liveCandlesMap)}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-xs font-semibold text-emerald-300 hover:bg-emerald-500/20 transition-colors cursor-pointer whitespace-nowrap"
-                  >
-                    <span>Rotate {resolvedPinnedCount} Resolved Signal{resolvedPinnedCount > 1 ? 's' : ''}</span>
-                  </button>
-                )}
-
-                <button
-                  type="button"
-                  onClick={() => runSignalScan(timeframe)}
-                  className="inline-flex items-center gap-2 rounded-lg border border-slate-700 bg-[#0d1527] px-3.5 py-2 text-xs font-semibold text-white hover:border-cyan-400 transition-colors cursor-pointer whitespace-nowrap"
-                >
-                  <RefreshCw className={`h-3.5 w-3.5 ${scanning ? 'animate-spin' : ''}`} />
-                  <span>{scanning ? 'Scanning Markets...' : 'Rescan Signals'}</span>
-                </button>
-              </div>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-3 text-xs text-slate-300"><label>Analysis timeframe <select value={cardTimeframe} onChange={e=>setCardTimeframe(e.target.value as SignalTimeframeFilter)} className="rounded border border-slate-700 bg-[#0d1527] p-2"><option value="ALL">All</option>{['15m','1h','4h','1d','UNKNOWN'].map(tf=><option key={tf} value={tf}>{tf.toUpperCase()}</option>)}</select></label><label>Signal age <select value={cardAge} onChange={e=>setCardAge(e.target.value as SignalAgeFilter)} className="rounded border border-slate-700 bg-[#0d1527] p-2"><option value="ALL">Any time</option><option value="15M">Last 15m</option><option value="1H">Last 1h</option><option value="24H">Last 24h</option><option value="7D">Last 7 days</option><option value="30D">Last 30 days</option></select></label></div>
-            {!timeFilteredCards.length&&<p className="text-xs text-slate-400">No matching in-zone signals from the current backend snapshot and filters. Tracking and history remain intact.</p>}
-            <div
-              data-testid="active-signals-grid"
-              className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4"
-            >
-              {timeFilteredCards.map((item, idx) => (
-                <SignalCard
-                  key={`${item.signal.symbol}_${item.signal.direction}`}
-                  signal={item.signal}
-                  rank={idx + 1}
-                  pinnedRecord={item.record}
-                  onOpenRiskCalc={setActiveRiskSignal}
-                  onInspectDetail={handleInspectSignalDetail}
-                />
-              ))}
-            </div>
-          </section>
-        )}
+        {/* Read-only research signals use source-validated closed candles, not the seeded owner execution queue. */}
+        {panels.activeEntryZoneSignals && <SignalsOnlyResearchPanel />}
 
         {/* Dedicated Always-Visible Live Testnet Execution Ledger */}
         {panels.liveLedger && <LiveTestnetLedger candlesMap={liveCandlesMap} />}
