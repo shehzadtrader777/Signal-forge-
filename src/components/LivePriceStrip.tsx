@@ -27,7 +27,7 @@ export const LivePriceStrip = memo(function LivePriceStrip({compact=false}:{comp
     const params=new URLSearchParams(location.search);
     if(nonCrypto)params.set('marketAsset',symbol);else {params.delete('marketAsset');setSelectedSymbol(symbol);}
     const publicPage = !user || location.pathname === '/home' || location.pathname === '/welcome';
-    const inChartPage=['/','/home','/welcome','/dashboard'].includes(location.pathname);
+    const inChartPage=['/','/home','/welcome'].includes(location.pathname) || (!!user && location.pathname==='/dashboard');
     const target=inChartPage?location.pathname:publicPage?'/home':'/dashboard';
     const anchor=nonCrypto?'non-crypto-market-chart':publicPage?'live-market-overview':'workspace-market-chart';
     const search=params.toString();
