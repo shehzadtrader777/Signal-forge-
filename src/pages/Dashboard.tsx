@@ -789,12 +789,14 @@ export function Dashboard() {
 
         {/* Full-Width Pure Execution Live Price Chart (Fundamentals & Whale Intel Offloaded to Backend) */}
         {panels.priceChart && (
+          <div id="workspace-market-chart" className="scroll-mt-28">
           <CandleChart
             timeframe={timeframe}
             onTimeframeChange={setTimeframe}
             onCandlesLoaded={handleChartCandlesLoaded}
             smcAnalysis={activeSmcAnalysis}
           />
+          </div>
         )}
 
         {/* Exchange & Trading Control Center (Binance, Bybit, OKX, Kraken + Switch to Live Gate) */}
