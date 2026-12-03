@@ -223,7 +223,7 @@
 [data-design-variant="INSTITUTIONAL_SLATE"] .forge-brand-mark{--brand-surface:#20252c;--brand-rim:#aeb8c3;--brand-trace:#d2a66a}
 [data-design-variant="HIGH_CONTRAST_TERMINAL"] .forge-brand-mark{--brand-surface:#121212;--brand-rim:#e2e8f0;--brand-trace:#d2f4a2}
 .neo-page .forge-brand-mark{--brand-surface:var(--neo-surface,#222426);--brand-rim:#b5aca0;--brand-ink:var(--neo-ink,#f6f1e9);--brand-trace:var(--neo-accent,#d2a66a)}
-.neo-page[data-neo-theme="light"] .forge-brand-mark{--brand-rim:#70675c;--brand-trace:#83592e}
+.neo-page[data-neo-theme="light"] .forge-brand-mark{--brand-rim:var(--sf-muted);--brand-trace:var(--sf-brand)}
 .neo-workspace .forge-brand-mark{--brand-surface:var(--n-surface);--brand-rim:var(--n-sub);--brand-ink:var(--n-text);--brand-trace:var(--n-accent)}
 @media(forced-colors:active){.forge-brand-mark{--brand-surface:Canvas!important;--brand-rim:CanvasText!important;--brand-ink:CanvasText!important;--brand-trace:Highlight!important}}
 
