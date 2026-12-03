@@ -1,6 +1,6 @@
 import { CoinMark, SignalTimeMetadata } from './SignalTimeMetadata';
 import { memo } from 'react';
-import { ArrowDownRight, ArrowUpRight, Calculator, Expand, Lock, Star, Zap } from 'lucide-react';
+import { ArrowDownRight, ArrowUpRight, Calculator, Expand, Lock, Star, Zap, ChartCandlestick } from 'lucide-react';
 import { motion } from 'motion/react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { type TradingSignal } from '../lib/signals';
@@ -99,7 +99,7 @@ export const SignalCard = memo(function SignalCard({
   return (
     <article
       data-testid={`signal-card-${signal.symbol}`}
-      className={`cyber-surface flex flex-col justify-between rounded-xl border p-4 transition-colors ${
+      className={`cyber-surface flex flex-col justify-between rounded-xl border p-4 transition-[transform,border-color,box-shadow] duration-200 motion-safe:hover:-translate-y-0.5 hover:shadow-md ${
         resolved
           ? 'border-emerald-500/45'
           : pinnedRecord
@@ -301,6 +301,18 @@ export const SignalCard = memo(function SignalCard({
           <Zap className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
           <span>BUY</span>
         </motion.button>
+
+        {onInspectDetail && (
+          <motion.button
+            whileTap={SIGNAL_TAP_94}
+            type="button"
+            onClick={() => onInspectDetail(signal, sharedLayoutId, pinnedRecord)}
+            aria-label={`Open ${signal.symbol} annotated chart`}
+            className="inline-flex items-center justify-center gap-1 rounded-lg border border-slate-600 px-2 py-2 text-xs font-semibold hover:border-slate-300 transition-colors"
+          >
+            <ChartCandlestick className="h-3.5 w-3.5 shrink-0" aria-hidden="true" /> Chart
+          </motion.button>
+        )}
 
         {onInspectDetail && (
           <motion.button
