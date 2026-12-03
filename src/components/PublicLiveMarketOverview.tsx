@@ -29,7 +29,7 @@ import {
 import { computeTechnicalStructure } from '../lib/technicalStructureEngine';
 import { LineStyle, type IPriceLine } from 'lightweight-charts';
 
-const OVERVIEW_SYMBOLS = ['BTCUSDT', 'ETHUSDT', 'SOLUSDT', 'BNBUSDT', 'XRPUSDT', 'ADAUSDT'] as const;
+const OVERVIEW_SYMBOLS = TRACKED_COINS.map(coin => coin.symbol);
 const OVERVIEW_TIMEFRAMES: readonly Timeframe[] = ['15m', '1h', '4h', '1d'];
 
 /**
@@ -38,8 +38,8 @@ const OVERVIEW_TIMEFRAMES: readonly Timeframe[] = ['15m', '1h', '4h', '1d'];
  * or unrelated entry/exit annotations.
  */
 export const PublicLiveMarketOverview = memo(function PublicLiveMarketOverview() {
-  const { tickers } = useApp();
-  const [selectedSymbol, setSelectedSymbol] = useState<string>('BTCUSDT');
+  const { tickers, selectedSymbol: globalSymbol, setSelectedSymbol } = useApp();
+  const selectedSymbol = OVERVIEW_SYMBOLS.includes(globalSymbol) ? globalSymbol : OVERVIEW_SYMBOLS[0];
   const [timeframe, setTimeframe] = useState<Timeframe>('1h');
   const [showEma21, setShowEma21] = useState<boolean>(true);
   const [showSrLevels, setShowSrLevels] = useState<boolean>(true);
@@ -96,9 +96,9 @@ export const PublicLiveMarketOverview = memo(function PublicLiveMarketOverview()
       width: container.clientWidth,
       height: 320,
       layout: {
-        background: { type: ColorType.Solid, color: '#0b1120' },
+        background: { type: ColorType.Solid, color: '#161a1f' },
         textColor: '#94a3b8',
-        fontFamily: '"JetBrains Mono", monospace',
+        fontFamily: 'Inter, Arial, sans-serif',
         fontSize: 11,
       },
       grid: {
@@ -107,8 +107,8 @@ export const PublicLiveMarketOverview = memo(function PublicLiveMarketOverview()
       },
       crosshair: {
         mode: CrosshairMode.Normal,
-        vertLine: { color: '#3b82f6', width: 1, labelBackgroundColor: '#1e293b' },
-        horzLine: { color: '#3b82f6', width: 1, labelBackgroundColor: '#1e293b' },
+        vertLine: { color: '#a2abb5', width: 1, labelBackgroundColor: '#1e293b' },
+        horzLine: { color: '#a2abb5', width: 1, labelBackgroundColor: '#1e293b' },
       },
       rightPriceScale: { borderColor: '#1e293b' },
       timeScale: {
@@ -164,12 +164,18 @@ export const PublicLiveMarketOverview = memo(function PublicLiveMarketOverview()
     const abortCtrl = new AbortController();
     let mounted = true;
     setLoading(true);
+    setCandles([]);
+    setDataSource('cache');
+    candleSeriesRef.current?.setData([]);
+    volumeSeriesRef.current?.setData([]);
+    emaSeriesRef.current?.setData([]);
     lastLiveTickKeyRef.current = '';
 
     fetchCoinCandles(selectedSymbol, timeframe, 120, activePriceRef.current, abortCtrl.signal)
       .then((res) => {
         if (!mounted) return;
-        const allowReconcile = res.source === 'cache' || activeIsLiveRef.current;
+        if (res.source !== 'binance') {setCandles([]);setDataSource('cache');setLoading(false);return;}
+        const allowReconcile = activeIsLiveRef.current;
         const latestLive = activePriceRef.current;
         const reconciled =
           allowReconcile && latestLive > 0
@@ -326,7 +332,7 @@ export const PublicLiveMarketOverview = memo(function PublicLiveMarketOverview()
       ? 'Binance Spot · Live Verified'
       : dataSource === 'binance'
       ? 'Binance Verified Klines'
-      : 'Reference Market Feed';
+      : 'Provider candles unavailable';
 
   return (
     <section
