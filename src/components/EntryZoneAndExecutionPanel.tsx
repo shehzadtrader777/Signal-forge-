@@ -1,6 +1,8 @@
 import { memo, useCallback, useEffect, useState } from 'react';
 import { selectInZoneWorkspaceSignals } from '../lib/workspaceSignalProjection';
 import { SignalTimeMetadata } from './SignalTimeMetadata';
+import { WorkspaceSignalChart } from './WorkspaceSignalChart';
+import { knownSignalTimeframe } from '../lib/signalTimeMetadata';
 import {
   CheckCircle2,
   Crosshair,
@@ -28,6 +30,7 @@ export const EntryZoneAndExecutionPanel = memo(function EntryZoneAndExecutionPan
   onSnapshotUpdated,
   onSelectSymbol,
 }: EntryZoneAndExecutionPanelProps) {
+  const [chartSignalId, setChartSignalId] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{ ok: boolean; text: string } | null>(null);
 
@@ -97,6 +100,7 @@ export const EntryZoneAndExecutionPanel = memo(function EntryZoneAndExecutionPan
     return () => window.clearInterval(timer);
   }, []);
   const activeSignals = selectInZoneWorkspaceSignals(snapshot, Math.max(displayClock, Date.now()));
+  const selectedChartSignal = activeSignals.find(item => item.signalId === chartSignalId);
   const executedLogs = snapshot?.executedOrdersLog ?? [];
   const tgStab = snapshot?.telegramStabilizer;
 
@@ -244,6 +248,7 @@ export const EntryZoneAndExecutionPanel = memo(function EntryZoneAndExecutionPan
                         </p>
                       </div>
 
+                      <button type="button" className="mt-3 rounded-md border border-slate-600 px-3 py-2 text-xs font-semibold transition-colors hover:border-slate-300" onClick={() => setChartSignalId(item.signalId)}>Inspect chart</button>
                       <div className="mt-3.5 flex items-center gap-2">
                         <button
                           type="button"
@@ -271,6 +276,7 @@ export const EntryZoneAndExecutionPanel = memo(function EntryZoneAndExecutionPan
                 })}
               </div>
             )}
+            {chartSignalId && <div className="mt-4"><button type="button" className="text-xs underline" onClick={() => setChartSignalId(null)}>Close chart</button>{selectedChartSignal ? <WorkspaceSignalChart signal={{id:selectedChartSignal.signalId,symbol:selectedChartSignal.symbol,direction:selectedChartSignal.direction,entryPrice:selectedChartSignal.entryPrice,stopLoss:selectedChartSignal.stopLoss,takeProfits:selectedChartSignal.takeProfits,generatedAt:selectedChartSignal.createdAt,analysisTimeframe:knownSignalTimeframe(selectedChartSignal.timeframe.toLowerCase())}} entryZone={selectedChartSignal.entryZone}/> : <p role="status" className="mt-2 text-xs text-slate-400">This candidate is no longer in the current entry-zone display. Tracking is retained.</p>}</div>}
           </div>
         </section>
       )}
