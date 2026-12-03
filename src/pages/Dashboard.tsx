@@ -1,3 +1,4 @@
+import { MarketChartSelection } from '../components/MarketChartSelection';
 import { inferSignalTimeframe, matchesSignalTimeframe, matchesSignalAge, type SignalTimeframeFilter, type SignalAgeFilter } from '../lib/signalTimeMetadata';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -788,7 +789,7 @@ export function Dashboard() {
         {panels.forgeCapital && <ForgeCapitalHub />}
 
         {/* Full-Width Pure Execution Live Price Chart (Fundamentals & Whale Intel Offloaded to Backend) */}
-        {panels.priceChart && (
+        <MarketChartSelection>{panels.priceChart && (
           <div id="workspace-market-chart" className="scroll-mt-28">
           <CandleChart
             timeframe={timeframe}
@@ -797,7 +798,7 @@ export function Dashboard() {
             smcAnalysis={activeSmcAnalysis}
           />
           </div>
-        )}
+        )}</MarketChartSelection>
 
         {/* Exchange & Trading Control Center (Binance, Bybit, OKX, Kraken + Switch to Live Gate) */}
         <ExchangeControlCenter />
