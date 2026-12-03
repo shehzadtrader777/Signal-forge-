@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { fetchCoinCandles, type Candle } from '../lib/marketData';
+import type { Candle } from '../lib/marketData';
+import { readResearchCandles } from '../lib/researchCandleReader';
 import { knownSignalTimeframe } from '../lib/signalTimeMetadata';
 import { SignalCandleChart } from './SignalCandleChart';
 import { SignalTimeMetadata } from './SignalTimeMetadata';
@@ -19,7 +20,7 @@ export function WorkspaceSignalChart({signal,trailingStopLoss,entryZone}:Props) 
    if(!timeframe || !supported) return;
    const abort=new AbortController();
    setResult({key,candles:[],state:'LOADING'});
-   fetchCoinCandles(symbol,timeframe,160,undefined,abort.signal).then(data=>{
+   readResearchCandles(symbol,timeframe,160).then(data=>{
      if(abort.signal.aborted) return;
      setResult(data.source==='binance' && data.candles.length
        ? {key,candles:data.candles,state:'PROVIDER'}
