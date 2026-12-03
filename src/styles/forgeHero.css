@@ -16,3 +16,10 @@
 @keyframes sf-land{from{transform:translateX(-140px)}to{transform:translateX(0)}}
 @keyframes sf-monitor{from{transform:translateX(0)}to{transform:translateX(-28px)}}
 @media(prefers-reduced-motion:reduce){.forge-hero-scene :is(.forge-globe-longitudes,.forge-globe-land,.forge-hero-monitor-track){animation:none}}
+
+.forge-hero-monitor-secondary{top:42%;bottom:auto;width:19%;height:auto;aspect-ratio:2.8;max-width:110px;color:#a9c6cb}
+.forge-hero-monitor-secondary svg{width:100%;height:100%;display:block}
+.forge-hero-scanline{position:absolute;left:0;right:0;top:0;height:1px;background:#b5d0d6;opacity:.5;animation:sf-monitor-scan 3.8s linear infinite}
+@keyframes sf-monitor-scan{from{transform:translateY(0)}to{transform:translateY(32px)}}
+.forge-hero-scene:is([data-offscreen="true"],[data-motion="paused"]) :is(.forge-globe-longitudes,.forge-globe-land,.forge-hero-monitor-track,.forge-hero-scanline){animation-play-state:paused}
+@media(prefers-reduced-motion:reduce){.forge-hero-scanline{animation:none}}
