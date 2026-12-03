@@ -1,3 +1,4 @@
+import { usePublicResearchPerformance } from '../hooks/usePublicResearchPerformance';
 import { MarketChartSelection } from '../components/MarketChartSelection';
 import { NewsIntelligencePreview } from '../components/NewsIntelligencePreview';
 import { MarketExpansionRoadmap } from '../components/MarketExpansionRoadmap';
@@ -15,6 +16,7 @@ import { GuideOnlyAssistant } from '../components/GuideOnlyAssistant';
 /** Public product preview. All cards illustrate capabilities, never fabricated P&L. */
 export function PremiumLanding() {
   const {theme,changeTheme}=useForgeAppearance();
+  const {performance,publicFeedAvailable}=usePublicResearchPerformance();
   return (
     <div className="neo-page" data-neo-theme={theme} data-forge-theme={theme} data-design-variant="INSTITUTIONAL_SLATE">
       <div className="neo-container">
@@ -47,17 +49,18 @@ export function PremiumLanding() {
               </div>
               <p className="neo-smallprint"><ShieldCheck size={15} aria-hidden="true" /> Paper-first by design. Live trading is locked until separately authorized and verified.</p>
             </div>
-            <div className="neo-showcase" aria-label="Illustrative dashboard feature overview">
+            <div className="neo-showcase" aria-label="Public research overview">
               <SentinelHero />
-              <div className="neo-mini-label"><span className="neo-status-dot" /> WORKSPACE PREVIEW <span>Illustrative · No live account data</span></div>
+              <div className="neo-mini-label"><span className="neo-status-dot" /> PUBLIC RESEARCH <span>Paper / Demo only</span></div>
               <div className="neo-preview-card">
                 <div className="neo-preview-top"><div><p className="neo-eyebrow">AT A GLANCE</p><h2>Markets, organized.</h2></div><BarChart3 size={25} aria-hidden="true" /></div>
-                <div className="neo-preview-metrics">
-                  <div><p>Signals</p><strong>One unified view</strong><small>By confidence & strategy</small></div>
-                  <div><p>Trading modes</p><strong>Mode separation</strong><small>Paper · Demo · Live</small></div>
+                <div className="neo-preview-metrics" data-testid="welcome-public-research-metrics">
+                  <div><p>Published signals</p><strong>{publicFeedAvailable?performance.publishedSignalsCount:'—'}</strong><small>Signal-only records</small></div>
+                  <div><p>Closed research trades</p><strong>{publicFeedAvailable?performance.closedExecutedCount:'—'}</strong><small>Paper / Demo</small></div>
+                  <div><p>Reported win rate</p><strong>{publicFeedAvailable&&performance.verifiedWinRatePct!==null?performance.verifiedWinRatePct+'%':'—'}</strong><small>Closed records only</small></div>
+                  <div><p>Reported net P&amp;L</p><strong>{publicFeedAvailable&&performance.closedExecutedCount>0?'$'+performance.netRealizedPnlAfterFeesUsd.toFixed(2):'—'}</strong><small>Not real-money returns</small></div>
                 </div>
-                <div className="neo-preview-bars" aria-hidden="true"><i style={{height:'38%'}}/><i style={{height:'65%'}}/><i style={{height:'53%'}}/><i style={{height:'81%'}}/><i style={{height:'73%'}}/><i style={{height:'95%'}}/><i style={{height:'60%'}}/><i style={{height:'78%'}}/><i style={{height:'69%'}}/><i style={{height:'89%'}}/><i style={{height:'62%'}}/><i style={{height:'76%'}}/></div>
-                <p className="neo-micro-note">Visual illustration only — no fabricated market prices or performance.</p>
+                <p className="neo-micro-note">{publicFeedAvailable?'Server-published research records; example records excluded. No independent settlement verification.':'Public research feed unavailable; no substitute figures.'}</p>
               </div>
               <div className="neo-preview-bottom"><div><ChartCandlestick size={19} /> Smart charts</div><div><LockKeyhole size={19}/> Risk controls</div></div>
             </div>
