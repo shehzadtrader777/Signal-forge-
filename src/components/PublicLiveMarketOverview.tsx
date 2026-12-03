@@ -185,6 +185,8 @@ export const PublicLiveMarketOverview = memo(function PublicLiveMarketOverview()
     const abortCtrl = new AbortController();
     let mounted = true;
     loadedChartKey.current = null;
+    for(const line of srPriceLinesRef.current) { candleSeriesRef.current?.removePriceLine(line); }
+    srPriceLinesRef.current=[];
     setLoading(true);
     setCandles([]);
     setDataSource('cache');
@@ -357,7 +359,7 @@ export const PublicLiveMarketOverview = memo(function PublicLiveMarketOverview()
       ? 'Binance Spot · Live Verified'
       : dataSource === 'binance'
       ? 'Binance Verified Klines'
-      : 'Provider candles unavailable';
+      : 'Provider candles unavailable · reference quotes only';
 
   return (
     <section
