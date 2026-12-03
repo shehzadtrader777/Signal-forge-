@@ -31,6 +31,21 @@ try {
       await page.getByRole('heading',{level:1}).first().waitFor({state:'visible'});
       await page.getByTestId('app-navbar').getByTestId('forge-brand-mark').waitFor({state:'visible'});
     });
+    await check('compact header ticker and exact cross-market selection',async()=>{
+      const header=page.getByTestId('app-navbar');
+      assert.equal(await header.getByTestId('live-price-strip').count(),1);
+      assert.equal(await header.getByRole('navigation',{name:'Primary Navigation'}).count(),0);
+      const ticker=header.getByTestId('live-price-strip');
+      await ticker.getByRole('button',{name:'Pause market ticker'}).click();
+      assert.equal(await ticker.getByRole('button',{name:'Resume market ticker'}).getAttribute('aria-pressed'),'true');
+      await ticker.getByRole('button',{name:'Open EUR/USD chart (provider unavailable)',exact:true}).first().click();
+      await page.locator('#non-crypto-market-chart').getByRole('heading',{name:'EUR/USD',exact:true}).waitFor();
+      assert.equal(await page.locator('#non-crypto-market-chart').getByText('Market data unavailable',{exact:true}).count(),1);
+      assert.equal(await page.getByTestId('public-live-market-overview').count(),0);
+      await page.locator('#non-crypto-market-chart').getByRole('button',{name:'Back to crypto chart'}).click();
+      await page.getByTestId('public-live-market-overview').waitFor();
+      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),'Compact header must fit viewport');
+    });
     await check('login navigation',async()=>{
       await page.getByTestId('public-login-cta').click();
       await page.getByRole('heading',{name:'Sign In to Signal Forge'}).waitFor({timeout:30000});
