@@ -1,3 +1,4 @@
+import { rankDisplayCoins } from '../lib/workspaceMarketUniverse';
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
@@ -29,7 +30,6 @@ import {
 import { computeTechnicalStructure } from '../lib/technicalStructureEngine';
 import { LineStyle, type IPriceLine } from 'lightweight-charts';
 
-const OVERVIEW_SYMBOLS = TRACKED_COINS.map(coin => coin.symbol);
 const OVERVIEW_TIMEFRAMES: readonly Timeframe[] = ['15m', '1h', '4h', '1d'];
 
 /**
@@ -38,8 +38,13 @@ const OVERVIEW_TIMEFRAMES: readonly Timeframe[] = ['15m', '1h', '4h', '1d'];
  * or unrelated entry/exit annotations.
  */
 export const PublicLiveMarketOverview = memo(function PublicLiveMarketOverview() {
-  const { tickers, selectedSymbol: globalSymbol, setSelectedSymbol } = useApp();
-  const selectedSymbol = OVERVIEW_SYMBOLS.includes(globalSymbol) ? globalSymbol : OVERVIEW_SYMBOLS[0];
+  const { tickers, allKnownCoins, selectedSymbol: globalSymbol, setSelectedSymbol } = useApp();
+  const overviewCoins = useMemo(()=>{
+    const ranked=rankDisplayCoins(allKnownCoins,tickers,TRACKED_COINS);
+    const selected=allKnownCoins.find(c=>c.symbol===globalSymbol && /^[A-Z0-9]+USDT$/.test(c.symbol));
+    return selected && !ranked.some(c=>c.symbol===selected.symbol) ? [selected,...ranked.slice(0,19)] : ranked;
+  },[allKnownCoins,tickers,globalSymbol]);
+  const selectedSymbol = overviewCoins.some(c=>c.symbol===globalSymbol) ? globalSymbol : overviewCoins[0].symbol;
   const [timeframe, setTimeframe] = useState<Timeframe>('1h');
   const [showEma21, setShowEma21] = useState<boolean>(true);
   const [showSrLevels, setShowSrLevels] = useState<boolean>(true);
@@ -60,8 +65,8 @@ export const PublicLiveMarketOverview = memo(function PublicLiveMarketOverview()
   const marketStructure = useMemo(() => computeTechnicalStructure(candles), [candles]);
 
   const marketRows = useMemo(() => {
-    return OVERVIEW_SYMBOLS.map((sym) => {
-      const coin = TRACKED_COINS.find((c) => c.symbol === sym);
+    return overviewCoins.map((coin) => {
+      const sym=coin.symbol;
       const tk = tickers[sym];
       return {
         symbol: sym,
@@ -75,7 +80,7 @@ export const PublicLiveMarketOverview = memo(function PublicLiveMarketOverview()
         isLive: Boolean(tk?.isLiveWs),
       };
     });
-  }, [tickers]);
+  }, [tickers,overviewCoins]);
 
   const activeAsset = useMemo(
     () => marketRows.find((r) => r.symbol === selectedSymbol) ?? marketRows[0],
