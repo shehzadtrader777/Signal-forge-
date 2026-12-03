@@ -1,0 +1,8 @@
+/* Canonical matte metallic design tokens: shared public, private and plan surfaces. */
+:root,[data-forge-theme="dark"],[data-neo-theme="dark"]{
+ --sf-bg:#0c0f12;--sf-panel:#161a1f;--sf-raised:#1d2228;--sf-line:#30363d;--sf-ink:#e9edf1;--sf-muted:#a2abb5;--sf-accent:#dce2e8;--sf-on-accent:#0c0f12;--sf-shadow:0 3px 12px #0002;--sf-hover:0 4px 15px #cbd5e11c;--sf-brand:#f39b24;
+ --sf-font:Inter,Arial,system-ui,sans-serif;--sf-heading:Manrope,Inter,Arial,system-ui,sans-serif;--sf-radius:8px;--sf-control-height:40px;
+}
+[data-forge-theme="light"],[data-neo-theme="light"]{
+ --sf-bg:#f4f5f7;--sf-panel:#ffffff;--sf-raised:#eef0f3;--sf-line:#d5d9df;--sf-ink:#22272d;--sf-muted:#59636e;--sf-accent:#283039;--sf-on-accent:#ffffff;--sf-shadow:0 2px 9px #2330410b;--sf-hover:0 4px 15px #23304120;--sf-brand:#b9630c;
+}

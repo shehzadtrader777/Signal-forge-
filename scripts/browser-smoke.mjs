@@ -31,6 +31,21 @@ try {
       await page.getByRole('heading',{level:1}).first().waitFor({state:'visible'});
       await page.getByTestId('app-navbar').getByTestId('forge-brand-mark').waitFor({state:'visible'});
     });
+    await check('compact header ticker and exact cross-market selection',async()=>{
+      const header=page.getByTestId('app-navbar');
+      assert.equal(await header.getByTestId('live-price-strip').count(),1);
+      assert.equal(await header.getByRole('navigation',{name:'Primary Navigation'}).count(),0);
+      const ticker=header.getByTestId('live-price-strip');
+      await ticker.getByRole('button',{name:'Pause market ticker'}).click();
+      assert.equal(await ticker.getByRole('button',{name:'Resume market ticker'}).getAttribute('aria-pressed'),'true');
+      await ticker.getByRole('button',{name:'Open EUR/USD chart (provider unavailable)',exact:true}).first().click();
+      await page.locator('#non-crypto-market-chart').getByRole('heading',{name:'EUR/USD',exact:true}).waitFor();
+      assert.equal(await page.locator('#non-crypto-market-chart').getByText('Market data unavailable',{exact:true}).count(),1);
+      assert.equal(await page.getByTestId('public-live-market-overview').count(),0);
+      await page.locator('#non-crypto-market-chart').getByRole('button',{name:'Back to crypto chart'}).click();
+      await page.getByTestId('public-live-market-overview').waitFor();
+      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),'Compact header must fit viewport');
+    });
     await check('login navigation',async()=>{
       await page.getByTestId('public-login-cta').click();
       await page.getByRole('heading',{name:'Sign In to Signal Forge'}).waitFor({timeout:30000});
@@ -60,7 +75,7 @@ try {
       const artwork=hero.locator('img');
       await artwork.evaluate(async img=>{await img.decode();});
       assert.ok(await artwork.evaluate(img=>img.complete&&img.naturalWidth>0&&img.naturalHeight>0),'Sentinel image must decode');
-      assert.equal(await hero.locator('svg').count(),0,'Hero must not apply sticker overlays');
+      assert.equal(await hero.locator('.forge-hero-hologram svg').count(),1,'Decorative globe must render alongside unchanged robot artwork');
       const asset=await context.request.get(base+'/Neon%20Signal%20Forge%20Trading%20Robot.png');
       assert.equal(asset.status(),200);
       assert.match(asset.headers()['content-type'],/image\/png/i);
@@ -69,7 +84,11 @@ try {
       assert.equal(await footer.locator('li').count(),6);
       assert.equal(await footer.locator('a').count(),0);
       assert.equal(await page.locator('footer').getByText(/Built with assistance from ChatGPT|Co-developed with Gemini/).count(),0);
-      assert.equal(await hero.locator('.forge-sentinel-light').evaluate(el=>getComputedStyle(el).animationName),'none');
+      assert.equal(await hero.locator('.forge-globe-land').evaluate(el=>getComputedStyle(el).animationName),'none','Reduced-motion preference must stop globe motion');
+      await hero.getByRole('button',{name:'Pause motion'}).click();
+      assert.equal(await hero.getAttribute('data-motion'),'paused');
+      await hero.getByRole('button',{name:'Resume motion'}).click();
+      assert.equal(await hero.getAttribute('data-motion'),'running');
       for(const theme of ['Dark Forge','Light Forge']){
         await page.getByRole('button',{name:theme,exact:true}).click();
         assert.ok(await artwork.isVisible());
@@ -134,11 +153,41 @@ try {
       const dark=await readPalette();
       await page.getByRole('button',{name:'Light Forge',exact:true}).click();
       const light=await readPalette();
-      assert.deepEqual(dark,['rgb(246, 241, 233)','rgb(210, 166, 106)']);
-      assert.deepEqual(light,['rgb(38, 40, 42)','rgb(131, 89, 46)']);
+      assert.deepEqual(dark,['rgb(233, 237, 241)','rgb(243, 155, 36)']);
+      assert.deepEqual(light,['rgb(34, 39, 45)','rgb(185, 99, 12)']);
       await page.goto(base+'/pricing',{waitUntil:'domcontentloaded'});
       await page.getByTestId('forge-brand-mark').waitFor({state:'visible'});
       await page.getByRole('heading',{name:'A workspace that grows with you.'}).waitFor({timeout:30000});
+    });
+    await check('shared Forge appearance survives public, auth and settings navigation',async()=>{
+      await page.goto(base+'/welcome',{waitUntil:'domcontentloaded'});
+      await page.getByRole('button',{name:'Light Forge',exact:true}).click();
+      await page.goto(base+'/login',{waitUntil:'domcontentloaded'});
+      const shell=page.getByTestId('forge-app-shell');
+      await shell.waitFor({state:'visible',timeout:30000});
+      await page.getByRole('heading',{name:'Sign In to Signal Forge'}).waitFor();
+      assert.equal(await shell.getAttribute('data-forge-theme'),'light');
+      assert.equal(await shell.evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(244, 245, 247)');
+      const authCard=page.locator('.forge-auth-card');
+      assert.equal(await authCard.evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(255, 255, 255)');
+      assert.equal(await authCard.locator('h1').evaluate(el=>getComputedStyle(el).color),'rgb(34, 39, 45)');
+      await page.getByTestId('global-forge-theme-switch').click();
+      assert.equal(await shell.getAttribute('data-forge-theme'),'dark');
+      await page.goto(base+'/pricing',{waitUntil:'domcontentloaded'});
+      await page.getByRole('heading',{name:'A workspace that grows with you.'}).waitFor();
+      assert.equal(await page.locator('.neo-page').getAttribute('data-neo-theme'),'dark');
+      await page.goto(base+'/settings?section=exchanges',{waitUntil:'domcontentloaded'});
+      const diagnostics=page.getByTestId('provider-diagnostics');
+      await diagnostics.waitFor({state:'visible',timeout:30000});
+      assert.equal(await shell.getAttribute('data-forge-theme'),'dark');
+      assert.equal(await diagnostics.count(),1);
+      assert.equal(await page.getByTestId('research-stream-watch-btn').count(),0);
+      await diagnostics.getByRole('button',{name:'Data provider diagnostics · Show'}).click();
+      assert.equal(await page.getByTestId('research-stream-watch-btn').count(),1);
+      assert.ok(await page.getByTestId('research-stream-watch-btn').isDisabled());
+      assert.ok(await page.getByTestId('public-spot-probe-btn').isDisabled());
+      await diagnostics.getByRole('button',{name:'Data provider diagnostics · Hide'}).click();
+      assert.equal(await page.getByTestId('research-stream-watch-btn').count(),0);
     });
     await check('unknown route recovery',async()=>{
       await page.goto(base+'/offline-browser-test-unknown',{waitUntil:'domcontentloaded'});

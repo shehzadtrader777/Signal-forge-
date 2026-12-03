@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { ForgeBrandMark } from './ForgeBrandMark';
 import { NavLink } from 'react-router-dom';
 import { AnimatePresence, motion } from 'motion/react';
 import {
@@ -50,6 +51,44 @@ const MENU_ROUTES = [
   { to: '/about', label: 'System Architecture', icon: Info, end: false, requiresConsoleRbac: false },
 ];
 
+const MENU_GROUPS = [
+  {
+    "label": "Trading workspace",
+    "routes": [
+      "/dashboard",
+      "/signals",
+      "/trading-desk",
+      "/portfolio",
+      "/signal-history"
+    ]
+  },
+  {
+    "label": "Research & reports",
+    "routes": [
+      "/watchlist",
+      "/alerts",
+      "/backtesting",
+      "/auto-reports"
+    ]
+  },
+  {
+    "label": "Settings & administration",
+    "routes": [
+      "/settings",
+      "/trust-console"
+    ]
+  },
+  {
+    "label": "Public website",
+    "routes": [
+      "/home",
+      "/welcome",
+      "/pricing",
+      "/about"
+    ]
+  }
+] as const;
+
 const SIDE_MENU_BACKDROP_INITIAL = { opacity: 0 } as const;
 const SIDE_MENU_BACKDROP_ANIMATE = { opacity: 1 } as const;
 const SIDE_MENU_BACKDROP_EXIT = { opacity: 0 } as const;
@@ -75,7 +114,7 @@ export function SideMenuDrawer({ open, onClose }: SideMenuDrawerProps) {
   const setExecutionControlMode = useTradingArchitectureStore((s) => s.setExecutionMode);
   const [liveModalOpen, setLiveModalOpen] = useState(false);
   const [liveFeedback, setLiveFeedback] = useState<string | null>(null);
-  const [controlPanelExpanded, setControlPanelExpanded] = useState(true);
+  const [controlPanelExpanded, setControlPanelExpanded] = useState(false);
 
   const hubSnapshot = useMemo(() => evaluateCommandControlSnapshot(hub), [hub]);
 
@@ -147,9 +186,7 @@ export function SideMenuDrawer({ open, onClose }: SideMenuDrawerProps) {
             >
             <div className="flex items-center justify-between border-b border-slate-800 px-5 py-4">
               <div className="flex items-center gap-2.5">
-                <span className="inline-flex h-7 w-7 items-center justify-center rounded-md bg-[#3b82f6] text-xs font-bold text-white">
-                  SF
-                </span>
+                <ForgeBrandMark className="h-7 w-7" />
                 <div>
                   <div className="font-display text-sm font-bold text-white leading-none">
                     Signal Forge Menu
@@ -183,21 +220,20 @@ export function SideMenuDrawer({ open, onClose }: SideMenuDrawerProps) {
                   onClose();
                   setVoiceOverlayOpen(true);
                 }}
-                className="mb-3 flex w-full items-center justify-between rounded-lg border border-[#F0B90B]/35 bg-[#F0B90B]/10 px-3 py-2 text-xs font-semibold text-[#FCD535] hover:bg-[#F0B90B]/20 transition-colors cursor-pointer"
+                className="forge-chrome-control mb-3 flex w-full items-center justify-between px-3 py-2 text-xs font-semibold cursor-pointer"
               >
                 <span className="flex items-center gap-2">
-                  <Search className="h-3.5 w-3.5 text-[#F0B90B]" aria-hidden="true" />
+                  <Search className="h-3.5 w-3.5 text-[var(--sf-muted)]" aria-hidden="true" />
                   <span>AI Hub &amp; Trade ID Lookup</span>
                 </span>
-                <kbd className="rounded border border-[#F0B90B]/30 bg-slate-950/70 px-1.5 py-0.5 font-mono text-[10px] text-[#F0B90B]">
+                <kbd className="rounded border border-[var(--sf-line)] bg-[var(--sf-raised)] px-1.5 py-0.5 text-[10px] text-[var(--sf-muted)]">
                   ⌘K
                 </kbd>
               </button>
 
-              <div className="px-2 pb-1.5 text-[10px] font-mono uppercase tracking-wider text-slate-500">
-                Workspaces &amp; Reporting
-              </div>
-              {visibleMenuRoutes.map((item) => {
+              {MENU_GROUPS.map(group=><section key={group.label} aria-label={group.label} className="space-y-1 pt-2">
+              <h2 className="px-2 pb-1.5 text-[10px] font-mono uppercase tracking-wider text-slate-500">{group.label}</h2>
+              {visibleMenuRoutes.filter(item=>(group.routes as readonly string[]).includes(item.to)).sort((a,b)=>(group.routes as readonly string[]).indexOf(a.to)-(group.routes as readonly string[]).indexOf(b.to)).map((item) => {
                 const Icon = item.icon;
                 return (
                   <NavLink
@@ -208,16 +244,16 @@ export function SideMenuDrawer({ open, onClose }: SideMenuDrawerProps) {
                     className={({ isActive }) =>
                       `flex items-center gap-3 rounded-lg px-3 py-2.5 text-xs font-medium transition-colors ${
                         isActive
-                          ? 'bg-[#3b82f6]/15 text-white border border-[#3b82f6]/40'
+                          ? 'bg-[var(--sf-raised)] text-[var(--sf-ink)] border border-[var(--sf-muted)]'
                           : 'text-slate-300 hover:bg-slate-800/70 hover:text-white border border-transparent'
                       }`
                     }
                   >
-                    <Icon className="h-4 w-4 shrink-0 text-[#3b82f6]" aria-hidden="true" />
+                    <Icon className="h-4 w-4 shrink-0 text-[var(--sf-muted)]" aria-hidden="true" />
                     <span>{item.label}</span>
                   </NavLink>
                 );
-              })}
+              })}</section>)}
 
               {/* Comprehensive Main Menu Feature Control Panel */}
               <div
@@ -231,7 +267,7 @@ export function SideMenuDrawer({ open, onClose }: SideMenuDrawerProps) {
                   className="flex w-full items-center justify-between px-2 text-left cursor-pointer"
                 >
                   <span className="text-[10px] font-mono uppercase tracking-wider text-cyan-400 font-semibold">
-                    Feature Control Panel
+                    Advanced Feature Controls
                   </span>
                   <span className="font-mono text-[10px] tabular-nums text-slate-400">
                     {hubSnapshot.effectiveActiveCount}/{hubSnapshot.totalModules} ON

@@ -35,7 +35,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          node --input-type=module -e 'import fs from "node:fs";const p=JSON.parse(fs.readFileSync("package.json","utf8"));p.overrides={...p.overrides,"@grpc/grpc-js":"1.13.6","cross-spawn":"7.1.0"};fs.writeFileSync("package.json",JSON.stringify(p,null,2)+"\n")'
+          node --input-type=module -e 'import fs from "node:fs";const p=JSON.parse(fs.readFileSync("package.json","utf8"));p.overrides={...p.overrides,"@grpc/grpc-js":"1.13.6","cross-spawn":"7.1.0","websocket-driver":"0.8.2"};fs.writeFileSync("package.json",JSON.stringify(p,null,2)+"\n")'
           bun install --lockfile-only --ignore-scripts
           bun install --frozen-lockfile --ignore-scripts
           bun audit --audit-level=high

@@ -1,4 +1,6 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { MarketChartSelection } from '../components/MarketChartSelection';
+import { SentinelHero } from '../components/SentinelHero';
+import { useCallback, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   ArrowRight,
@@ -10,14 +12,8 @@ import {
 import { useApp } from '../context/AppContext';
 import { formatCryptoPrice } from '../lib/marketData';
 import { PLATFORM_SUBSYSTEM_REGISTRY } from '../lib/platformArchitecture';
-import {
-  SEEDED_CANONICAL_TRADE_LEDGER,
-  adaptPublicVerifiedTradeToLifecycle,
-  summarizeVerifiedPerformance,
-  type CanonicalTradeRecord,
-} from '../lib/tradeLifecycleLedger';
+import { usePublicResearchPerformance } from '../hooks/usePublicResearchPerformance';
 import { useCommandControlStore } from '../store/useCommandControlStore';
-import { useTradingArchitectureStore } from '../store/useTradingArchitectureStore';
 import { NewsIntelligencePreview } from '../components/NewsIntelligencePreview';
 import { MarketExpansionRoadmap } from '../components/MarketExpansionRoadmap';
 import { PublicLiveMarketOverview } from '../components/PublicLiveMarketOverview';
@@ -54,11 +50,7 @@ const HOW_IT_WORKS_STEPS = [
 export function PublicHome() {
   const { user } = useApp();
   const setVoiceOverlayOpen = useCommandControlStore((s) => s.setVoiceOverlayOpen);
-  const storeVerifiedTrades = useTradingArchitectureStore((s) => s.verifiedTrades);
 
-  const [apiRecords, setApiRecords] = useState<CanonicalTradeRecord[]>([
-    ...SEEDED_CANONICAL_TRADE_LEDGER,
-  ]);
   const [requestedVerifyId, setRequestedVerifyId] = useState<string | null>(() => {
     if (typeof window === 'undefined') return null;
     const qp = new URLSearchParams(window.location.search).get('tradeId');
@@ -66,39 +58,7 @@ export function PublicHome() {
   });
   const [welcomeReopenSignal, setWelcomeReopenSignal] = useState<number>(0);
 
-  useEffect(() => {
-    let active = true;
-    fetch('/api/public/trade-ledger')
-      .then((res) => res.json())
-      .then((data) => {
-        if (!active) return;
-        if (data?.ok && Array.isArray(data.records) && data.records.length > 0) {
-          setApiRecords(data.records);
-        }
-      })
-      .catch(() => undefined);
-    return () => {
-      active = false;
-    };
-  }, []);
-
-  const ledgerRecords = useMemo<CanonicalTradeRecord[]>(() => {
-    const map = new Map<string, CanonicalTradeRecord>();
-    for (const rec of apiRecords) {
-      map.set(rec.tradeId, rec);
-    }
-    for (const vt of storeVerifiedTrades) {
-      if (!map.has(vt.tradeId)) {
-        map.set(vt.tradeId, adaptPublicVerifiedTradeToLifecycle(vt));
-      }
-    }
-    return Array.from(map.values());
-  }, [apiRecords, storeVerifiedTrades]);
-
-  const performance = useMemo(
-    () => summarizeVerifiedPerformance(ledgerRecords),
-    [ledgerRecords]
-  );
+  const {ledgerRecords,performance,publicFeedAvailable}=usePublicResearchPerformance();
 
   const publishedSignals = useMemo(
     () => ledgerRecords.filter((r) => r.recordClass === 'SIGNAL_ONLY'),
@@ -144,13 +104,13 @@ export function PublicHome() {
       )}
 
       {/* 1. Hero & Welcome Section + AI Assistant Introduction */}
-      <section className="grid grid-cols-1 gap-8 lg:grid-cols-12 lg:items-center border-b border-slate-800/80 pb-10">
+      <section className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-center rounded-xl border border-[var(--sf-line)] bg-[var(--sf-panel)] p-4 sm:p-7">
         <div className="lg:col-span-7 space-y-5">
           <div className="font-mono text-xs text-blue-400">
-            Signal Forge · Auditable Trading Intelligence &amp; Execution Platform
+            AI TRADING INTELLIGENCE
           </div>
           <h1 className="font-display text-[clamp(2.1rem,4vw,3.5rem)] font-bold leading-[1.08] tracking-tight text-white [text-wrap:balance]">
-            Crypto-first market signals, transparent Trade ID verification, and disciplined risk controls.
+            Read the market. Make clarity your edge.
           </h1>
           <p className="max-w-2xl text-sm sm:text-base leading-relaxed text-slate-300">
             Signal Forge connects real-time market feeds, Smart Money chart structure, multi-agent risk vetting, and Paper/Demo exchange routing inside one auditable ledger. Published signals are always separated from executed trades, and Live Trading remains disabled in this release.
@@ -160,7 +120,7 @@ export function PublicHome() {
             <Link
               to="/dashboard"
               data-testid="public-open-workspace-cta"
-              className="inline-flex items-center gap-2 rounded-lg bg-[#3b82f6] px-5 py-2.5 text-sm font-semibold text-white hover:bg-blue-500 transition-colors whitespace-nowrap"
+              className="forge-primary-action inline-flex items-center gap-2 rounded-lg px-5 py-2.5 text-sm font-semibold transition-colors whitespace-nowrap"
             >
               <span>Open Trading Workspace</span>
               <ArrowRight className="h-4 w-4" aria-hidden="true" />
@@ -184,7 +144,8 @@ export function PublicHome() {
         </div>
 
         {/* AI Assistant Introduction Card */}
-        <div className="lg:col-span-5">
+        <div className="lg:col-span-5 space-y-4">
+          <SentinelHero />
           <aside className="rounded-xl border border-slate-800 bg-[#111827] p-6 space-y-4">
             <div className="flex items-center gap-3">
               <span className="inline-flex h-10 w-10 items-center justify-center rounded-lg bg-blue-500/15 border border-blue-500/30 text-blue-400 shrink-0">
@@ -242,11 +203,8 @@ export function PublicHome() {
         </div>
       </section>
 
-      <MarketExpansionRoadmap />
-      <NewsIntelligencePreview />
-
       {/* 2. Lightweight Live Market Overview (Verified Market Data Only — Zero Trade Overlays) */}
-      <PublicLiveMarketOverview />
+      <MarketChartSelection><PublicLiveMarketOverview /></MarketChartSelection>
 
       {/* 3. Separate Trade ID Verification Experience (Interactive Smart Chart on Valid ID Only) */}
       <PublicTradeIdVerification
@@ -313,14 +271,14 @@ export function PublicHome() {
           <div className="border-b border-slate-800 bg-[#0d1323] px-5 py-4 flex flex-wrap items-center justify-between gap-2">
             <div>
               <div className="font-mono text-xs text-emerald-400">
-                Executed Ledger · Paper &amp; Demo Verification
+                Public research ledger · Paper &amp; Demo only
               </div>
               <h2 className="font-display text-lg font-bold text-white">
-                Verified Executed Performance Summary
+                Published Paper / Demo Performance
               </h2>
             </div>
             <span className="font-mono text-[11px] text-slate-400">
-              Mode Split: {performance.modeBreakdown.PAPER} PAPER · {performance.modeBreakdown.DEMO} DEMO · {performance.modeBreakdown.LIVE} LIVE
+              Mode Split: {publicFeedAvailable?performance.modeBreakdown.PAPER:'—'} PAPER · {publicFeedAvailable?performance.modeBreakdown.DEMO:'—'} DEMO · LIVE locked
             </span>
           </div>
 
@@ -329,13 +287,13 @@ export function PublicHome() {
               <div className="rounded-lg border border-slate-800 bg-[#0d1323] p-3">
                 <dt className="font-sans text-[11px] text-slate-400">Closed Executed</dt>
                 <dd className="mt-1 text-lg font-bold text-white">
-                  {performance.closedExecutedCount}
+                  {publicFeedAvailable?performance.closedExecutedCount:'—'}
                 </dd>
               </div>
               <div className="rounded-lg border border-slate-800 bg-[#0d1323] p-3">
-                <dt className="font-sans text-[11px] text-slate-400">Verified Win Rate</dt>
+                <dt className="font-sans text-[11px] text-slate-400">Reported Win Rate</dt>
                 <dd className="mt-1 text-lg font-bold text-emerald-400">
-                  {performance.verifiedWinRatePct !== null
+                  {publicFeedAvailable && performance.verifiedWinRatePct !== null
                     ? `${performance.verifiedWinRatePct}%`
                     : '—'}
                 </dd>
@@ -349,14 +307,13 @@ export function PublicHome() {
                       : 'text-rose-400'
                   }`}
                 >
-                  {performance.netRealizedPnlAfterFeesUsd >= 0 ? '+' : ''}$
-                  {performance.netRealizedPnlAfterFeesUsd.toFixed(2)}
+                  {publicFeedAvailable && performance.closedExecutedCount > 0 ? `${performance.netRealizedPnlAfterFeesUsd >= 0 ? '+' : '−'}$${Math.abs(performance.netRealizedPnlAfterFeesUsd).toFixed(2)}` : '—'}
                 </dd>
               </div>
               <div className="rounded-lg border border-slate-800 bg-[#0d1323] p-3">
                 <dt className="font-sans text-[11px] text-slate-400">Published Signals (Excluded)</dt>
                 <dd className="mt-1 text-lg font-bold text-slate-300">
-                  {performance.publishedSignalsCount}
+                  {publicFeedAvailable?performance.publishedSignalsCount:'—'}
                 </dd>
               </div>
             </dl>
@@ -414,7 +371,7 @@ export function PublicHome() {
 
             <p className="text-[11px] leading-relaxed text-slate-400 flex items-start gap-2">
               <Clock className="mt-0.5 h-3.5 w-3.5 text-slate-500 shrink-0" aria-hidden="true" />
-              <span>{performance.disclaimer}</span>
+              <span>Server-published research records only; seeded examples and browser account records are excluded. Independent settlement verification is unavailable. Paper/Demo results are not real-money returns. {!publicFeedAvailable?'Public feed unavailable.':ledgerRecords.length===0?'No non-example public records yet.':''}</span>
             </p>
           </div>
         </div>
@@ -442,6 +399,9 @@ export function PublicHome() {
           ))}
         </div>
       </section>
+
+      <MarketExpansionRoadmap />
+      <NewsIntelligencePreview />
 
       {/* 6. Risk Disclosures & Account Access */}
       <section
@@ -473,6 +433,8 @@ export function PublicHome() {
           </Link>
         </div>
       </section>
+
+      <section id="pricing" aria-label="Plan overview" className="rounded-xl border border-[var(--sf-line)] bg-[var(--sf-panel)] p-6"><h2 className="font-display text-xl font-semibold">Choose your workspace</h2><p className="mt-2 text-sm text-slate-400">Explore planned access categories. Subscription pricing is not yet approved.</p><div className="mt-4 grid gap-3 sm:grid-cols-3">{['Explore','Research workspace','Advanced workspace'].map(label=><article key={label} className="forge-surface rounded-lg border p-4"><h3 className="font-semibold">{label}</h3><p className="mt-2 text-xs text-slate-400">{label==='Explore'?'Public feature overview':'Planned access · pricing pending'}</p><Link to="/pricing" className="forge-chrome-control mt-3 inline-flex items-center px-3 text-xs font-semibold">View plan details</Link></article>)}</div></section>
 
       {/* Lightweight Animated AI Welcome Assistant anchored above existing bottom-right widget */}
       <AiWelcomeAssistant reopenSignal={welcomeReopenSignal} />

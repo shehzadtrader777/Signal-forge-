@@ -1,6 +1,6 @@
 import { CoinMark, SignalTimeMetadata } from './SignalTimeMetadata';
 import { memo } from 'react';
-import { ArrowDownRight, ArrowUpRight, Calculator, Expand, Lock, Star, Zap } from 'lucide-react';
+import { ArrowDownRight, ArrowUpRight, Calculator, Expand, Lock, Star, Zap, ChartCandlestick } from 'lucide-react';
 import { motion } from 'motion/react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { type TradingSignal } from '../lib/signals';
@@ -99,12 +99,12 @@ export const SignalCard = memo(function SignalCard({
   return (
     <article
       data-testid={`signal-card-${signal.symbol}`}
-      className={`cyber-surface flex flex-col justify-between rounded-xl border p-4 transition-colors ${
+      className={`cyber-surface flex flex-col justify-between rounded-xl border p-4 transition-[transform,border-color,box-shadow] duration-200 motion-safe:hover:-translate-y-0.5 hover:shadow-md ${
         resolved
           ? 'border-emerald-500/45'
           : pinnedRecord
-          ? 'border-cyan-500/40 hover:border-cyan-400/75'
-          : 'border-slate-800/90 hover:border-cyan-500/45'
+          ? 'border-cyan-500/40 hover:border-[var(--sf-muted)]'
+          : 'border-slate-800/90 hover:border-[var(--sf-muted)]'
       }`}
       aria-label={`${signal.symbol} ${signal.direction} signal`}
     >
@@ -131,7 +131,7 @@ export const SignalCard = memo(function SignalCard({
             <button
               type="button"
               onClick={() => setSelectedSymbol(signal.symbol)}
-              className="mt-0.5 font-display text-base font-bold text-white hover:text-[#3b82f6] transition-colors text-left cursor-pointer truncate block max-w-full"
+              className="mt-0.5 font-display text-base font-bold text-white hover:text-[var(--sf-accent)] transition-colors text-left cursor-pointer truncate block max-w-full"
             >
               <span className="inline-flex items-center gap-2"><CoinMark symbol={signal.symbol}/><span>{signal.coinName}</span></span>{' '}
               <span className="font-mono text-xs font-medium text-slate-400">
@@ -171,7 +171,7 @@ export const SignalCard = memo(function SignalCard({
             <div
               className={`h-full rounded-full ${
                 signal.confidence >= 85
-                  ? 'bg-[#3b82f6]'
+                  ? 'bg-[var(--sf-accent)]'
                   : isBuy
                   ? 'bg-emerald-500'
                   : 'bg-rose-500'
@@ -290,7 +290,7 @@ export const SignalCard = memo(function SignalCard({
       </div>
 
       {/* Actions: Primary Functional BUY + Shared-Element Inspect + Risk Calc + Watchlist Star */}
-      <div className="mt-4 flex items-center gap-1.5 pt-1">
+      <div className="mt-4 flex flex-wrap items-center gap-1.5 pt-1">
         <motion.button
           whileTap={SIGNAL_TAP_96}
           type="button"
@@ -306,10 +306,22 @@ export const SignalCard = memo(function SignalCard({
           <motion.button
             whileTap={SIGNAL_TAP_94}
             type="button"
+            onClick={() => onInspectDetail(signal, sharedLayoutId, pinnedRecord)}
+            aria-label={`Open ${signal.symbol} annotated chart`}
+            className="inline-flex items-center justify-center gap-1 rounded-lg border border-slate-600 px-2 py-2 text-xs font-semibold hover:border-slate-300 transition-colors"
+          >
+            <ChartCandlestick className="h-3.5 w-3.5 shrink-0" aria-hidden="true" /> Chart
+          </motion.button>
+        )}
+
+        {onInspectDetail && (
+          <motion.button
+            whileTap={SIGNAL_TAP_94}
+            type="button"
             data-testid={`signal-inspect-${signal.symbol}`}
             onClick={() => onInspectDetail(signal, sharedLayoutId, pinnedRecord)}
             aria-label={`Inspect ${signal.symbol} signal detail`}
-            className="inline-flex items-center justify-center rounded-lg border border-cyan-500/35 bg-cyan-500/10 px-2.5 py-2 text-xs font-semibold text-cyan-200 hover:border-cyan-400 hover:bg-cyan-500/20 transition-colors cursor-pointer"
+            className="inline-flex items-center justify-center rounded-lg border border-[var(--sf-line)] bg-[var(--sf-raised)] px-2.5 py-2 text-xs font-semibold text-[var(--sf-ink)] hover:border-[var(--sf-muted)] transition-colors cursor-pointer"
           >
             <Expand className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
           </motion.button>

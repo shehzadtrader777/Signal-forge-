@@ -1,9 +1,13 @@
+import { usePublicResearchPerformance } from '../hooks/usePublicResearchPerformance';
+import { MarketChartSelection } from '../components/MarketChartSelection';
 import { NewsIntelligencePreview } from '../components/NewsIntelligencePreview';
 import { MarketExpansionRoadmap } from '../components/MarketExpansionRoadmap';
+import { LivePriceStrip } from '../components/LivePriceStrip';
+import { PublicLiveMarketOverview } from '../components/PublicLiveMarketOverview';
 import { SentinelHero } from '../components/SentinelHero';
 import { ForgeBrandMark } from '../components/ForgeBrandMark';
 import { FooterSocialPreview } from '../components/FooterSocialAndContact';
-import { useState } from 'react';
+import { useForgeAppearance } from '../context/ForgeAppearance';
 import { Link } from 'react-router-dom';
 import { Activity, ArrowUpRight, BarChart3, Blocks, ChartCandlestick, LockKeyhole, MoveRight, Palette, ShieldCheck, SlidersHorizontal, Sparkles, Wallet } from 'lucide-react';
 import '../styles/neoPremium.css';
@@ -11,21 +15,15 @@ import { GuideOnlyAssistant } from '../components/GuideOnlyAssistant';
 
 /** Public product preview. All cards illustrate capabilities, never fabricated P&L. */
 export function PremiumLanding() {
-  const [theme, setTheme] = useState<'dark' | 'light'>(() => {
-    try { return localStorage.getItem('signal-forge-public-theme') === 'light' ? 'light' : 'dark'; }
-    catch { return 'dark'; }
-  });
-  const changeTheme = (next: 'dark' | 'light') => {
-    setTheme(next);
-    try { localStorage.setItem('signal-forge-public-theme', next); } catch { /* storage unavailable */ }
-  };
+  const {theme,changeTheme}=useForgeAppearance();
+  const {performance,publicFeedAvailable}=usePublicResearchPerformance();
   return (
-    <div className="neo-page" data-neo-theme={theme}>
+    <div className="neo-page" data-neo-theme={theme} data-forge-theme={theme} data-design-variant="INSTITUTIONAL_SLATE">
       <div className="neo-container">
         <header className="neo-topbar" aria-label="Welcome navigation">
           <Link to="/welcome" className="neo-brand"><ForgeBrandMark className="h-[34px] w-[34px]" animate /> Signal Forge</Link>
           <div className="neo-theme-switch" role="group" aria-label="Appearance"><button type="button" aria-pressed={theme === "dark"} onClick={() => changeTheme("dark")}>Dark Forge</button><button type="button" aria-pressed={theme === "light"} onClick={() => changeTheme("light")}>Light Forge</button></div>
-          <nav className="neo-toplinks" aria-label="Landing links">
+          <details className="neo-compact-menu"><summary>Menu</summary><nav className="neo-toplinks" aria-label="Landing links">
             <a href="#features">Features</a>
             <a href="#workspace">Workspace</a>
             <Link to="/trading-desk">Trading Desk</Link>
@@ -34,8 +32,9 @@ export function PremiumLanding() {
             <a href="#guide">Super Guide</a>
             <Link className="neo-mobile-visible" to="/pricing">Plans</Link>
             <Link className="neo-pill" to="/login">Login</Link>
-          </nav>
+          </nav></details>
         </header>
+        <LivePriceStrip compact />
 
         <main>
           <section className="neo-hero" aria-labelledby="neo-hero-title">
@@ -50,17 +49,18 @@ export function PremiumLanding() {
               </div>
               <p className="neo-smallprint"><ShieldCheck size={15} aria-hidden="true" /> Paper-first by design. Live trading is locked until separately authorized and verified.</p>
             </div>
-            <div className="neo-showcase" aria-label="Illustrative dashboard feature overview">
+            <div className="neo-showcase" aria-label="Public research overview">
               <SentinelHero />
-              <div className="neo-mini-label"><span className="neo-status-dot" /> WORKSPACE PREVIEW <span>Illustrative · No live account data</span></div>
+              <div className="neo-mini-label"><span className="neo-status-dot" /> PUBLIC RESEARCH <span>Paper / Demo only</span></div>
               <div className="neo-preview-card">
                 <div className="neo-preview-top"><div><p className="neo-eyebrow">AT A GLANCE</p><h2>Markets, organized.</h2></div><BarChart3 size={25} aria-hidden="true" /></div>
-                <div className="neo-preview-metrics">
-                  <div><p>Signals</p><strong>One unified view</strong><small>By confidence & strategy</small></div>
-                  <div><p>Trading modes</p><strong>Mode separation</strong><small>Paper · Demo · Live</small></div>
+                <div className="neo-preview-metrics" data-testid="welcome-public-research-metrics">
+                  <div><p>Published signals</p><strong>{publicFeedAvailable?performance.publishedSignalsCount:'—'}</strong><small>Signal-only records</small></div>
+                  <div><p>Closed research trades</p><strong>{publicFeedAvailable?performance.closedExecutedCount:'—'}</strong><small>Paper / Demo</small></div>
+                  <div><p>Reported win rate</p><strong>{publicFeedAvailable&&performance.verifiedWinRatePct!==null?performance.verifiedWinRatePct+'%':'—'}</strong><small>Closed records only</small></div>
+                  <div><p>Reported net P&amp;L</p><strong>{publicFeedAvailable&&performance.closedExecutedCount>0?'$'+performance.netRealizedPnlAfterFeesUsd.toFixed(2):'—'}</strong><small>Not real-money returns</small></div>
                 </div>
-                <div className="neo-preview-bars" aria-hidden="true"><i style={{height:'38%'}}/><i style={{height:'65%'}}/><i style={{height:'53%'}}/><i style={{height:'81%'}}/><i style={{height:'73%'}}/><i style={{height:'95%'}}/><i style={{height:'60%'}}/><i style={{height:'78%'}}/><i style={{height:'69%'}}/><i style={{height:'89%'}}/><i style={{height:'62%'}}/><i style={{height:'76%'}}/></div>
-                <p className="neo-micro-note">Visual illustration only — no fabricated market prices or performance.</p>
+                <p className="neo-micro-note">{publicFeedAvailable?'Server-published research records; example records excluded. No independent settlement verification.':'Public research feed unavailable; no substitute figures.'}</p>
               </div>
               <div className="neo-preview-bottom"><div><ChartCandlestick size={19} /> Smart charts</div><div><LockKeyhole size={19}/> Risk controls</div></div>
             </div>
@@ -80,6 +80,7 @@ export function PremiumLanding() {
             </div>
           </section>
 
+          <MarketChartSelection><PublicLiveMarketOverview /></MarketChartSelection>
           <MarketExpansionRoadmap />
           <NewsIntelligencePreview />
 
@@ -89,6 +90,7 @@ export function PremiumLanding() {
             <div><p className="neo-eyebrow">YOUR WORKSPACE. YOUR PACE.</p><h2>One place to see what matters.</h2><p>Build a personalized, paper-first market research workflow with transparent data and thoughtful controls.</p></div>
             <Link to="/login?mode=signup" className="neo-btn neo-btn-primary">Create your workspace <MoveRight size={17}/></Link>
           </section>
+          <section id="pricing" className="neo-section"><h2>Choose your workspace</h2><p className="neo-micro-note">Planned access categories. Prices are not yet approved.</p><div className="neo-feature-grid">{["Explore","Research workspace","Advanced workspace"].map(label=><article className="neo-feature-card" key={label}><h3>{label}</h3><p>{label==="Explore"?"Public product overview":"Planned access · not for sale"}</p><Link className="neo-btn neo-btn-secondary" to="/pricing">View plan</Link></article>)}</div></section>
         </main>
         <footer className="neo-landing-footer"><span>© {new Date().getFullYear()} Signal Forge</span><span>Financial tools are informational; no performance is guaranteed.</span><FooterSocialPreview /></footer>
       </div>
