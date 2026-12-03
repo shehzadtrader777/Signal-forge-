@@ -103,7 +103,7 @@ function RouteScrollManager() {
     if (location.hash) {
       const targetId = location.hash.replace(/^#/, '');
       const timer = window.setTimeout(() => {
-        document.getElementById(targetId)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        document.getElementById(targetId)?.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
       }, 120);
       return () => window.clearTimeout(timer);
     }
@@ -117,7 +117,7 @@ function RouteScrollManager() {
       });
       return () => window.cancelAnimationFrame(rafId);
     }
-  }, [location.pathname, location.hash, navigationType]);
+  }, [location.pathname, location.search, location.hash, location.key, navigationType]);
 
   return null;
 }
