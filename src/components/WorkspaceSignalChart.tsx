@@ -5,7 +5,8 @@ import { SignalCandleChart } from './SignalCandleChart';
 import { SignalTimeMetadata } from './SignalTimeMetadata';
 import type { TradingSignal } from '../lib/signals';
 
-type Props = { signal: TradingSignal; trailingStopLoss?: number; entryZone?: {low:number;high:number} };
+type ChartSignal = Pick<TradingSignal,'id'|'symbol'|'direction'|'entryPrice'|'stopLoss'|'trailingStop'|'takeProfits'|'generatedAt'|'analysisTimeframe'>;
+type Props = { signal: ChartSignal; trailingStopLoss?: number; entryZone?: {low:number;high:number} };
 /** Read-only provider chart. The existing fetch helper can return synthetic fallback as
  * 'cache'; this inspection path intentionally discards that entire fallback class. */
 export function WorkspaceSignalChart({signal,trailingStopLoss,entryZone}:Props) {
@@ -33,10 +34,11 @@ export function WorkspaceSignalChart({signal,trailingStopLoss,entryZone}:Props) 
      <SignalTimeMetadata timestamp={signal.generatedAt} timeframe={signal.analysisTimeframe}/>
    </div>
    <p className="my-2 text-xs text-slate-400">Targets are planned exits, not executed sales. Provider candle snapshot; not streaming.</p>
+   {trailingStopLoss == null && signal.trailingStop == null && <p className="text-xs text-slate-400">Trailing stop unavailable in this source.</p>}
    {!entryZone && <p className="text-xs text-slate-400">Exact backend entry-zone boundaries unavailable for this signal.</p>}
    {!supported ? <p role="status" className="py-8 text-center text-sm text-slate-400">No mapped provider or known timeframe for this asset.</p> :
     !current || current.state==='LOADING' ? <p role="status" className="py-8 text-center text-sm text-slate-400">Loading provider candles…</p> :
     current.state==='UNAVAILABLE' ? <p role="status" className="py-8 text-center text-sm text-slate-400">Verified provider candles unavailable. Synthetic fallback hidden.</p> :
-    <div className="h-64"><SignalCandleChart candles={current.candles} entryPrice={signal.entryPrice} stopLoss={signal.stopLoss} trailingStopLoss={trailingStopLoss ?? signal.trailingStop} entryZone={entryZone} direction={signal.direction} takeProfits={signal.takeProfits} dataQuality="LIVE"/></div>}
+    <div className="h-64"><SignalCandleChart candles={current.candles} entryPrice={signal.entryPrice} stopLoss={signal.stopLoss} trailingStopLoss={trailingStopLoss ?? signal.trailingStop} entryZone={entryZone} direction={signal.direction} takeProfits={signal.takeProfits} dataQuality="PROVIDER_SNAPSHOT"/></div>}
  </section>;
 }
