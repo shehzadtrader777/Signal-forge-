@@ -1,4 +1,5 @@
 import { memo, useEffect } from 'react';
+import { WorkspaceSignalChart } from './WorkspaceSignalChart';
 import { AnimatePresence, motion } from 'motion/react';
 import { ArrowDownRight, ArrowUpRight, Calculator, Lock, ShieldCheck, X, Zap } from 'lucide-react';
 import type { TradingSignal } from '../lib/signals';
@@ -9,6 +10,7 @@ interface SignalDetailModalProps {
   signal: TradingSignal | null;
   layoutId: string | null;
   pinnedRecord?: PinnedSignalRecord;
+  entryZone?: {low:number;high:number};
   onClose: () => void;
   onExecuteBuy: (signal: TradingSignal) => void;
   onOpenRiskCalc: (signal: TradingSignal) => void;
@@ -31,6 +33,7 @@ export const SignalDetailModal = memo(function SignalDetailModal({
   signal,
   layoutId,
   pinnedRecord,
+  entryZone,
   onClose,
   onExecuteBuy,
   onOpenRiskCalc,
@@ -82,7 +85,7 @@ export const SignalDetailModal = memo(function SignalDetailModal({
                 onClose();
               }
             }}
-            className="cyber-surface relative z-10 w-full max-w-2xl rounded-2xl border border-cyan-400/40 p-6 shadow-2xl overflow-hidden"
+            className="cyber-surface relative z-10 w-full max-w-2xl rounded-2xl border border-cyan-400/40 p-6 shadow-2xl max-h-[90vh] overflow-y-auto"
           >
             {/* Swipe Handle Indicator */}
             <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-slate-700" aria-hidden="true" />
@@ -130,6 +133,8 @@ export const SignalDetailModal = memo(function SignalDetailModal({
                 <X className="h-4 w-4" aria-hidden="true" />
               </motion.button>
             </div>
+
+            <WorkspaceSignalChart signal={signal} trailingStopLoss={pinnedRecord?.trailingStopLoss} entryZone={entryZone} />
 
             {/* Key Levels Grid */}
             <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-4 font-mono tabular-nums">
