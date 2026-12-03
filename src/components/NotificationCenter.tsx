@@ -61,11 +61,11 @@ export function NotificationCenter() {
         }}
         aria-label={`Notification Center (${unreadNotificationCount} unread)`}
         aria-expanded={open}
-        className="relative inline-flex items-center justify-center rounded-lg border border-slate-800 bg-[#111827] p-2 text-slate-300 hover:border-[#3b82f6]/60 hover:text-white transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3b82f6]"
+        className="forge-chrome-control relative inline-flex items-center justify-center min-w-10 p-2 cursor-pointer"
       >
         <Bell className="h-4 w-4" aria-hidden="true" />
         {unreadNotificationCount > 0 && (
-          <span className="absolute -right-1 -top-1 inline-flex min-w-[17px] h-[17px] items-center justify-center rounded bg-[#3b82f6] px-1 font-mono text-[10px] font-bold text-white tabular-nums">
+          <span className="absolute -right-1 -top-1 inline-flex min-w-[17px] h-[17px] items-center justify-center rounded forge-primary-action px-1 text-[10px] font-bold tabular-nums">
             {unreadNotificationCount > 9 ? '9+' : unreadNotificationCount}
           </span>
         )}
