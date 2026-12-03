@@ -1,3 +1,6 @@
+import { readResearchCandles } from '../lib/researchCandleReader';
+import { useForgeAppearance } from '../context/ForgeAppearance';
+import { rankDisplayCoins } from '../lib/workspaceMarketUniverse';
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
@@ -15,7 +18,6 @@ import { ArrowUpRight, TrendingDown, TrendingUp } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import {
   TRACKED_COINS,
-  fetchCoinCandles,
   formatCompactUsd,
   formatCryptoPrice,
   type Candle,
@@ -29,7 +31,6 @@ import {
 import { computeTechnicalStructure } from '../lib/technicalStructureEngine';
 import { LineStyle, type IPriceLine } from 'lightweight-charts';
 
-const OVERVIEW_SYMBOLS = ['BTCUSDT', 'ETHUSDT', 'SOLUSDT', 'BNBUSDT', 'XRPUSDT', 'ADAUSDT'] as const;
 const OVERVIEW_TIMEFRAMES: readonly Timeframe[] = ['15m', '1h', '4h', '1d'];
 
 /**
@@ -38,8 +39,13 @@ const OVERVIEW_TIMEFRAMES: readonly Timeframe[] = ['15m', '1h', '4h', '1d'];
  * or unrelated entry/exit annotations.
  */
 export const PublicLiveMarketOverview = memo(function PublicLiveMarketOverview() {
-  const { tickers } = useApp();
-  const [selectedSymbol, setSelectedSymbol] = useState<string>('BTCUSDT');
+  const { tickers, allKnownCoins, selectedSymbol: globalSymbol, setSelectedSymbol } = useApp();
+  const overviewCoins = useMemo(()=>{
+    const ranked=rankDisplayCoins(allKnownCoins,tickers,TRACKED_COINS);
+    const selected=allKnownCoins.find(c=>c.symbol===globalSymbol && /^[A-Z0-9]+USDT$/.test(c.symbol));
+    return selected && !ranked.some(c=>c.symbol===selected.symbol) ? [selected,...ranked.slice(0,19)] : ranked;
+  },[allKnownCoins,tickers,globalSymbol]);
+  const selectedSymbol = overviewCoins.some(c=>c.symbol===globalSymbol) ? globalSymbol : overviewCoins[0].symbol;
   const [timeframe, setTimeframe] = useState<Timeframe>('1h');
   const [showEma21, setShowEma21] = useState<boolean>(true);
   const [showSrLevels, setShowSrLevels] = useState<boolean>(true);
@@ -49,6 +55,7 @@ export const PublicLiveMarketOverview = memo(function PublicLiveMarketOverview()
 
   const containerRef = useRef<HTMLDivElement | null>(null);
   const chartRef = useRef<IChartApi | null>(null);
+  const {theme:chartTheme}=useForgeAppearance();
   const candleSeriesRef = useRef<ISeriesApi<'Candlestick'> | null>(null);
   const volumeSeriesRef = useRef<ISeriesApi<'Histogram'> | null>(null);
   const emaSeriesRef = useRef<ISeriesApi<'Line'> | null>(null);
@@ -56,12 +63,13 @@ export const PublicLiveMarketOverview = memo(function PublicLiveMarketOverview()
   const candlesRef = useRef<Candle[]>(candles);
   candlesRef.current = candles;
   const lastLiveTickKeyRef = useRef<string>('');
+  const loadedChartKey = useRef<string | null>(null);
 
   const marketStructure = useMemo(() => computeTechnicalStructure(candles), [candles]);
 
   const marketRows = useMemo(() => {
-    return OVERVIEW_SYMBOLS.map((sym) => {
-      const coin = TRACKED_COINS.find((c) => c.symbol === sym);
+    return overviewCoins.map((coin) => {
+      const sym=coin.symbol;
       const tk = tickers[sym];
       return {
         symbol: sym,
@@ -75,7 +83,7 @@ export const PublicLiveMarketOverview = memo(function PublicLiveMarketOverview()
         isLive: Boolean(tk?.isLiveWs),
       };
     });
-  }, [tickers]);
+  }, [tickers,overviewCoins]);
 
   const activeAsset = useMemo(
     () => marketRows.find((r) => r.symbol === selectedSymbol) ?? marketRows[0],
@@ -96,9 +104,9 @@ export const PublicLiveMarketOverview = memo(function PublicLiveMarketOverview()
       width: container.clientWidth,
       height: 320,
       layout: {
-        background: { type: ColorType.Solid, color: '#0b1120' },
+        background: { type: ColorType.Solid, color: '#161a1f' },
         textColor: '#94a3b8',
-        fontFamily: '"JetBrains Mono", monospace',
+        fontFamily: 'Inter, Arial, sans-serif',
         fontSize: 11,
       },
       grid: {
@@ -107,8 +115,8 @@ export const PublicLiveMarketOverview = memo(function PublicLiveMarketOverview()
       },
       crosshair: {
         mode: CrosshairMode.Normal,
-        vertLine: { color: '#3b82f6', width: 1, labelBackgroundColor: '#1e293b' },
-        horzLine: { color: '#3b82f6', width: 1, labelBackgroundColor: '#1e293b' },
+        vertLine: { color: '#a2abb5', width: 1, labelBackgroundColor: '#1e293b' },
+        horzLine: { color: '#a2abb5', width: 1, labelBackgroundColor: '#1e293b' },
       },
       rightPriceScale: { borderColor: '#1e293b' },
       timeScale: {
@@ -159,17 +167,39 @@ export const PublicLiveMarketOverview = memo(function PublicLiveMarketOverview()
     };
   }, []);
 
+  // Theme changes update chart chrome without clearing data or changing market state.
+  useEffect(()=>{
+    const light=chartTheme==='light';
+    const bg=light?'#ffffff':'#161a1f',ink=light?'#59636e':'#a2abb5',line=light?'#e2e5e9':'#30363d';
+    chartRef.current?.applyOptions({
+      layout:{background:{type:ColorType.Solid,color:bg},textColor:ink,fontFamily:'Inter, Arial, sans-serif'},
+      grid:{vertLines:{color:line},horzLines:{color:line}},
+      rightPriceScale:{borderColor:line},timeScale:{borderColor:line},
+      crosshair:{vertLine:{color:ink,labelBackgroundColor:light?'#59636e':'#30363d'},horzLine:{color:ink,labelBackgroundColor:light?'#59636e':'#30363d'}}
+    });
+  },[chartTheme]);
+
+
   // Fetch verified historical candles when symbol or timeframe changes
   useEffect(() => {
     const abortCtrl = new AbortController();
     let mounted = true;
+    loadedChartKey.current = null;
+    for(const line of srPriceLinesRef.current) { candleSeriesRef.current?.removePriceLine(line); }
+    srPriceLinesRef.current=[];
     setLoading(true);
+    setCandles([]);
+    setDataSource('cache');
+    candleSeriesRef.current?.setData([]);
+    volumeSeriesRef.current?.setData([]);
+    emaSeriesRef.current?.setData([]);
     lastLiveTickKeyRef.current = '';
 
-    fetchCoinCandles(selectedSymbol, timeframe, 120, activePriceRef.current, abortCtrl.signal)
+    readResearchCandles(selectedSymbol, timeframe, 120)
       .then((res) => {
         if (!mounted) return;
-        const allowReconcile = res.source === 'cache' || activeIsLiveRef.current;
+        if (res.source !== 'binance') {setCandles([]);setDataSource('cache');setLoading(false);return;}
+        const allowReconcile = activeIsLiveRef.current;
         const latestLive = activePriceRef.current;
         const reconciled =
           allowReconcile && latestLive > 0
@@ -180,6 +210,7 @@ export const PublicLiveMarketOverview = memo(function PublicLiveMarketOverview()
                 res.source
               )
             : null;
+        loadedChartKey.current = `${selectedSymbol}_${timeframe}`;
         setCandles(reconciled?.reconciled ? reconciled.candles : res.candles);
         setDataSource(res.source);
         setLoading(false);
@@ -197,6 +228,7 @@ export const PublicLiveMarketOverview = memo(function PublicLiveMarketOverview()
   // Render candles + volume + optional EMA 21
   useEffect(() => {
     if (
+      loadedChartKey.current !== `${selectedSymbol}_${timeframe}` ||
       !candleSeriesRef.current ||
       !volumeSeriesRef.current ||
       !emaSeriesRef.current ||
@@ -244,7 +276,7 @@ export const PublicLiveMarketOverview = memo(function PublicLiveMarketOverview()
     }
 
     chartRef.current?.timeScale().fitContent();
-  }, [candles, showEma21]);
+  }, [candles, showEma21, selectedSymbol, timeframe]);
 
   // Plot documented real OHLCV Support & Resistance levels (zero trade annotations)
   useEffect(() => {
@@ -292,6 +324,7 @@ export const PublicLiveMarketOverview = memo(function PublicLiveMarketOverview()
   useEffect(() => {
     const currentCandles = candlesRef.current;
     if (
+      loadedChartKey.current !== `${selectedSymbol}_${timeframe}` ||
       loading ||
       !hasCandles ||
       !activeAsset.isLive ||
@@ -326,7 +359,7 @@ export const PublicLiveMarketOverview = memo(function PublicLiveMarketOverview()
       ? 'Binance Spot · Live Verified'
       : dataSource === 'binance'
       ? 'Binance Verified Klines'
-      : 'Reference Market Feed';
+      : 'Provider candles unavailable · reference quotes only';
 
   return (
     <section

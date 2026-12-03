@@ -9,10 +9,11 @@ import {
 } from 'react-router-dom';
 import { MotionConfig } from 'motion/react';
 import { AppProvider, useApp } from './context/AppContext';
+import { ForgeAppearanceProvider,useForgeAppearance } from './context/ForgeAppearance';
+import './styles/forgeGlobal.css';
 import { Navbar } from './components/Navbar';
 import { SideMenuDrawer } from './components/SideMenuDrawer';
 import { GlobalAppLiveBar } from './components/GlobalAppLiveBar';
-import { LivePriceStrip } from './components/LivePriceStrip';
 import { FloatingWidgetDock } from './components/FloatingWidgetDock';
 import { MaintenanceBannerAndGate } from './components/MaintenanceBannerAndGate';
 import {
@@ -102,7 +103,7 @@ function RouteScrollManager() {
     if (location.hash) {
       const targetId = location.hash.replace(/^#/, '');
       const timer = window.setTimeout(() => {
-        document.getElementById(targetId)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        document.getElementById(targetId)?.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
       }, 120);
       return () => window.clearTimeout(timer);
     }
@@ -116,12 +117,13 @@ function RouteScrollManager() {
       });
       return () => window.cancelAnimationFrame(rafId);
     }
-  }, [location.pathname, location.hash, navigationType]);
+  }, [location.pathname, location.search, location.hash, location.key, navigationType]);
 
   return null;
 }
 
 function AppShell() {
+  const {theme}=useForgeAppearance();
   const [sideMenuOpen, setSideMenuOpen] = useState(false);
   const handleOpenSideMenu = useCallback(() => setSideMenuOpen(true), []);
   const handleCloseSideMenu = useCallback(() => setSideMenuOpen(false), []);
@@ -152,6 +154,8 @@ function AppShell() {
 
   return (
     <div
+      data-forge-theme={theme}
+      data-testid="forge-app-shell"
       data-design-variant={designVariant}
       data-widget-density={density}
       className={`min-h-screen flex flex-col text-slate-100 ${
@@ -161,7 +165,6 @@ function AppShell() {
       <Navbar onOpenSideMenu={handleOpenSideMenu} />
       <SideMenuDrawer open={sideMenuOpen} onClose={handleCloseSideMenu} />
       {!isPublicHomepage && <GlobalAppLiveBar />}
-      <LivePriceStrip />
 
       <main className="flex-1 pb-24 sm:pb-20">
         <MaintenanceBannerAndGate>
@@ -229,7 +232,7 @@ export default function App() {
       <BrowserRouter>
         <RouteScrollManager />
         <AppProvider>
-          <AppShell />
+          <ForgeAppearanceProvider><AppShell /></ForgeAppearanceProvider>
         </AppProvider>
       </BrowserRouter>
     </MotionConfig>

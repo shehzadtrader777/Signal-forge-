@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { useForgeAppearance } from '../context/ForgeAppearance';
 import { ChartCandlestick, LayoutGrid, Palette, ShieldCheck, WalletCards, Workflow, BellRing } from 'lucide-react';
 import '../styles/neoWorkspace.css';
 
-type PremiumTheme = 'stone' | 'sage' | 'sand';
 type TileId = 'signals' | 'portfolio' | 'history' | 'alerts';
 const TILES: ReadonlyArray<{ id: TileId; label: string; path: string; description: string }> = [
   { id: 'signals', label: 'Unified Signals', path: '/signals', description: 'Review filtered strategies' },
@@ -12,7 +12,6 @@ const TILES: ReadonlyArray<{ id: TileId; label: string; path: string; descriptio
   { id: 'alerts', label: 'Notifications', path: '/alerts', description: 'Check delivery status' },
 ];
 const ORDER_KEY = 'sf_premium_tile_order_v1';
-const THEME_KEY = 'sf_premium_theme_v1';
 function safeRead(key: string): string | null {
   try { return typeof window === 'undefined' ? null : window.localStorage.getItem(key); } catch { return null; }
 }
@@ -29,17 +28,12 @@ function initialOrder(): TileId[] {
   } catch { /* ignore corrupt local settings */ }
   return TILES.map(tile => tile.id);
 }
-function initialTheme(): PremiumTheme {
-  const raw = safeRead(THEME_KEY);
-  return raw === 'sage' || raw === 'sand' ? raw : 'stone';
-}
 
 /** Purely presentational user-owned dashboard shortcuts; no trading/financial mutations. */
 export function PremiumWorkspaceOverview() {
-  const [theme, setTheme] = useState<PremiumTheme>(initialTheme);
+  const {theme,changeTheme}=useForgeAppearance();
   const [order, setOrder] = useState<TileId[]>(initialOrder);
   const [editing, setEditing] = useState(false);
-  useEffect(() => safeSave(THEME_KEY, theme), [theme]);
   useEffect(() => safeSave(ORDER_KEY, JSON.stringify(order)), [order]);
   const move = (index: number, step: number) => {
     setOrder(current => {
@@ -58,8 +52,8 @@ export function PremiumWorkspaceOverview() {
       <p>A clear starting point for signals, portfolio and alerts. No demo profits disguised as verified balances.</p></div>
       <div className="neo-workspace-controls">
         <label htmlFor="neo-theme"><Palette size={15}/> Theme</label>
-        <select id="neo-theme" value={theme} onChange={e => setTheme(e.target.value as PremiumTheme)}>
-          <option value="stone">Soft Stone</option><option value="sage">Sage Green</option><option value="sand">Warm Sand</option>
+        <select id="neo-theme" value={theme} onChange={e => changeTheme(e.target.value==='light'?'light':'dark')}>
+          <option value="dark">Dark Forge</option><option value="light">Light Forge</option>
         </select>
         <button type="button" onClick={() => setEditing(v => !v)} aria-pressed={editing}>
           {editing ? 'Done' : 'Arrange cards'}

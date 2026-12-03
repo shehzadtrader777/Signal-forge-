@@ -82,7 +82,7 @@ export function Auth() {
 
   return (
     <div className="mx-auto max-w-md px-4 py-14">
-      <div className="rounded-xl border border-slate-800/90 bg-[#111827] p-6 sm:p-8 space-y-6">
+      <div className="forge-auth-card rounded-2xl border border-slate-800/90 bg-[#111827] p-6 sm:p-8 space-y-6">
         <div>
           <div className="mb-4 flex justify-center"><ForgeBrandMark className="h-14 w-14" animate /></div>
           <h1 className="mt-1 font-display text-2xl font-bold text-white">
@@ -122,7 +122,7 @@ export function Auth() {
             <button
               type="button"
               onClick={() => navigate('/watchlist')}
-              className="rounded-lg bg-[#3b82f6] px-4 py-2 text-xs font-semibold text-white hover:bg-blue-500 cursor-pointer"
+              className="rounded-lg forge-primary-action px-4 py-2 text-xs font-semibold text-white hover:bg-blue-500 cursor-pointer"
             >
               Go to Watchlist
             </button>
@@ -152,7 +152,7 @@ export function Auth() {
               setError(null);
             }}
             className={`flex-1 rounded-md py-1.5 font-semibold cursor-pointer ${
-              mode === 'login' ? 'bg-[#3b82f6] text-white' : 'text-slate-400 hover:text-white'
+              mode === 'login' ? 'forge-primary-action' : 'text-slate-400 hover:text-white'
             }`}
           >
             Sign In
@@ -164,7 +164,7 @@ export function Auth() {
               setError(null);
             }}
             className={`flex-1 rounded-md py-1.5 font-semibold cursor-pointer ${
-              mode === 'signup' ? 'bg-[#3b82f6] text-white' : 'text-slate-400 hover:text-white'
+              mode === 'signup' ? 'forge-primary-action' : 'text-slate-400 hover:text-white'
             }`}
           >
             Sign Up
@@ -182,7 +182,7 @@ export function Auth() {
                 type="text"
                 value={displayName}
                 onChange={(e) => setDisplayName(e.target.value)}
-                placeholder="Amir Shehzad"
+                placeholder="Full name"
                 className="w-full rounded-lg border border-slate-700 bg-[#0a0e1a] px-3 py-2 text-xs text-white focus:border-[#3b82f6] focus:outline-none"
               />
             </div>
@@ -230,7 +230,7 @@ export function Auth() {
           <button
             type="submit"
             disabled={submitting}
-            className="w-full rounded-lg bg-[#3b82f6] px-4 py-2.5 text-xs font-semibold text-white hover:bg-blue-500 transition-colors cursor-pointer"
+            className="w-full rounded-lg forge-primary-action px-4 py-2.5 text-xs font-semibold text-white hover:bg-blue-500 transition-colors cursor-pointer"
           >
             {submitting
               ? 'Processing...'

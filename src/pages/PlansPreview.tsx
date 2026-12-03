@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { useForgeAppearance } from '../context/ForgeAppearance';
 import { ForgeBrandMark } from '../components/ForgeBrandMark';
 import { Link } from 'react-router-dom';
 import { ArrowRight, ChevronLeft, ChevronRight, CheckCircle2, LockKeyhole, ShieldCheck, Sparkles } from 'lucide-react';
@@ -7,15 +8,8 @@ import '../styles/neoPremium.css';
 /** Public plan information only. No checkout, fictional prices, or entitlement claims. */
 export function PlansPreview() {
   const rail = useRef<HTMLDivElement>(null);
-  const [theme, setTheme] = useState<'dark' | 'light'>(() => {
-    try { return localStorage.getItem('signal-forge-public-theme') === 'light' ? 'light' : 'dark'; }
-    catch { return 'dark'; }
-  });
+  const {theme,changeTheme}=useForgeAppearance();
   const [activePlan, setActivePlan] = useState(1);
-  const changeTheme = (next: 'dark' | 'light') => {
-    setTheme(next);
-    try { localStorage.setItem('signal-forge-public-theme', next); } catch { /* storage unavailable */ }
-  };
   useEffect(() => {
     const track = rail.current;
     const card = track?.children[1] as HTMLElement | undefined;

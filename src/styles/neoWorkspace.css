@@ -1,17 +1,15 @@
 /* Scoped dashboard presentation — leaves existing trading widgets and dark terminal unaffected. */
-.neo-workspace{--n-bg:#f0ede7;--n-surface:#f2efe9;--n-text:#252b28;--n-sub:#5c655f;--n-accent:#426950;--n-shadow:6px 6px 17px #d2cec8,-6px -6px 17px #fff;color:var(--n-text);background:var(--n-bg);border-radius:26px;padding:clamp(18px,3vw,34px);box-shadow:var(--n-shadow);font-family:'Plus Jakarta Sans',system-ui,sans-serif;color-scheme:light}
-.neo-workspace[data-neo-workspace-theme="sage"]{--n-bg:#e9eee7;--n-surface:#eef3ec;--n-text:#25362b;--n-sub:#50665a;--n-accent:#366d4d;--n-shadow:6px 6px 17px #d1d8d0,-6px -6px 17px #fff}
-.neo-workspace[data-neo-workspace-theme="sand"]{--n-bg:#f2e9dd;--n-surface:#f7eee2;--n-text:#433326;--n-sub:#746353;--n-accent:#865c3b;--n-shadow:6px 6px 17px #ddd3c7,-6px -6px 17px #fff}
+.neo-workspace{--n-bg:var(--sf-bg);--n-surface:var(--sf-panel);--n-text:var(--sf-ink);--n-sub:var(--sf-muted);--n-accent:var(--sf-accent);--n-shadow:var(--sf-shadow);color:var(--n-text);background:var(--n-bg);border-radius:var(--sf-radius);padding:clamp(16px,2vw,24px);box-shadow:var(--n-shadow);font-family:var(--sf-font);color-scheme:inherit}
 .neo-workspace-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-start;gap:16px;margin-bottom:25px}
 .neo-workspace-eyebrow{display:flex;align-items:center;gap:7px;font-size:10px;font-weight:800;letter-spacing:.14em;color:var(--n-accent)}
 .neo-workspace-head h2{font-size:clamp(23px,2.5vw,33px);font-weight:800;letter-spacing:-.045em;color:var(--n-text);margin:8px 0}
 .neo-workspace-head p:not(.neo-workspace-eyebrow){max-width:600px;font-size:13px;line-height:1.6;color:var(--n-sub)}
 .neo-workspace-controls{display:flex;align-items:center;flex-wrap:wrap;gap:9px}
 .neo-workspace-controls label{display:flex;align-items:center;gap:5px;font-size:12px;font-weight:700;color:var(--n-text)}
-.neo-workspace-controls select,.neo-workspace-controls button{border:1px solid rgba(65,80,67,.14);border-radius:12px;padding:10px 12px;background:var(--n-surface);color:var(--n-text);font-size:12px;font-weight:700;box-shadow:3px 3px 8px #bbb7b235,-3px -3px 8px #ffffff90}
+.neo-workspace-controls select,.neo-workspace-controls button{border:1px solid rgba(65,80,67,.14);border-radius:var(--sf-radius);padding:10px 12px;background:var(--n-surface);color:var(--n-text);font-size:12px;font-weight:700;box-shadow:none}
 .neo-workspace-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:15px}
-.neo-workspace-tile{background:var(--n-surface);min-width:0;border-radius:18px;padding:18px;box-shadow:var(--n-shadow);display:flex;flex-direction:column;align-items:flex-start;gap:13px}
-.neo-workspace-icon{display:grid;place-items:center;width:43px;height:43px;color:var(--n-accent);background:var(--n-surface);border-radius:13px;box-shadow:inset 3px 3px 7px #c6c5bf70,inset -3px -3px 7px #fff}
+.neo-workspace-tile{background:var(--n-surface);min-width:0;border-radius:var(--sf-radius);padding:16px;box-shadow:var(--n-shadow);display:flex;flex-direction:column;align-items:flex-start;gap:13px}
+.neo-workspace-icon{display:grid;place-items:center;width:43px;height:43px;color:var(--n-accent);background:var(--n-surface);border-radius:13px;box-shadow:none}
 .neo-workspace-tile h3{font-size:14px;font-weight:800;letter-spacing:-.025em;color:var(--n-text)}
 .neo-workspace-tile p{font-size:11px;line-height:1.6;color:var(--n-sub);margin:4px 0 0}
 .neo-workspace-link{display:inline-flex;margin-top:auto;padding:8px 0;color:var(--n-accent);text-decoration:none;font-size:12px;font-weight:800}
@@ -31,7 +29,7 @@
 .neo-workspace-link::after{content:"";position:absolute;inset:0;border-radius:inherit}
 .neo-workspace-tile:focus-within,.neo-workspace-tile[data-interactive="true"]:active{border-color:var(--n-accent);box-shadow:0 0 0 2px var(--n-accent),0 7px 18px #0002}
 .neo-workspace-tile:focus-within .neo-workspace-link{text-decoration:underline}
-@media(hover:hover) and (pointer:fine){.neo-workspace-tile[data-interactive="true"]:hover{border-color:var(--n-accent);box-shadow:0 0 0 2px var(--n-accent),0 8px 20px #0002;transform:translateY(-3px)}.neo-workspace-tile:hover .neo-workspace-link{text-decoration:underline}}
+@media(hover:hover) and (pointer:fine){.neo-workspace-tile[data-interactive="true"]:hover{border-color:var(--n-accent);box-shadow:var(--sf-hover);transform:translateY(-2px)}.neo-workspace-tile:hover .neo-workspace-link{text-decoration:underline}}
 .neo-workspace-tile[data-interactive="true"]:active{transform:translateY(1px)}
 .neo-workspace-controls button,.neo-workspace-controls select,.neo-workspace-movers button,.neo-workspace-link{min-height:44px}
 .neo-workspace-link{align-items:center}
