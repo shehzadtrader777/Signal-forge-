@@ -1,5 +1,7 @@
 import { NewsIntelligencePreview } from '../components/NewsIntelligencePreview';
 import { MarketExpansionRoadmap } from '../components/MarketExpansionRoadmap';
+import { LivePriceStrip } from '../components/LivePriceStrip';
+import { PublicLiveMarketOverview } from '../components/PublicLiveMarketOverview';
 import { SentinelHero } from '../components/SentinelHero';
 import { ForgeBrandMark } from '../components/ForgeBrandMark';
 import { FooterSocialPreview } from '../components/FooterSocialAndContact';
@@ -18,7 +20,7 @@ export function PremiumLanding() {
         <header className="neo-topbar" aria-label="Welcome navigation">
           <Link to="/welcome" className="neo-brand"><ForgeBrandMark className="h-[34px] w-[34px]" animate /> Signal Forge</Link>
           <div className="neo-theme-switch" role="group" aria-label="Appearance"><button type="button" aria-pressed={theme === "dark"} onClick={() => changeTheme("dark")}>Dark Forge</button><button type="button" aria-pressed={theme === "light"} onClick={() => changeTheme("light")}>Light Forge</button></div>
-          <nav className="neo-toplinks" aria-label="Landing links">
+          <details className="neo-compact-menu"><summary>Menu</summary><nav className="neo-toplinks" aria-label="Landing links">
             <a href="#features">Features</a>
             <a href="#workspace">Workspace</a>
             <Link to="/trading-desk">Trading Desk</Link>
@@ -27,8 +29,9 @@ export function PremiumLanding() {
             <a href="#guide">Super Guide</a>
             <Link className="neo-mobile-visible" to="/pricing">Plans</Link>
             <Link className="neo-pill" to="/login">Login</Link>
-          </nav>
+          </nav></details>
         </header>
+        <LivePriceStrip compact />
 
         <main>
           <section className="neo-hero" aria-labelledby="neo-hero-title">
@@ -73,6 +76,7 @@ export function PremiumLanding() {
             </div>
           </section>
 
+          <PublicLiveMarketOverview />
           <MarketExpansionRoadmap />
           <NewsIntelligencePreview />
 
@@ -82,6 +86,7 @@ export function PremiumLanding() {
             <div><p className="neo-eyebrow">YOUR WORKSPACE. YOUR PACE.</p><h2>One place to see what matters.</h2><p>Build a personalized, paper-first market research workflow with transparent data and thoughtful controls.</p></div>
             <Link to="/login?mode=signup" className="neo-btn neo-btn-primary">Create your workspace <MoveRight size={17}/></Link>
           </section>
+          <section id="pricing" className="neo-section"><h2>Choose your workspace</h2><p className="neo-micro-note">Planned access categories. Prices are not yet approved.</p><div className="neo-feature-grid">{["Explore","Research workspace","Advanced workspace"].map(label=><article className="neo-feature-card" key={label}><h3>{label}</h3><p>{label==="Explore"?"Public product overview":"Planned access · not for sale"}</p><Link className="neo-btn neo-btn-secondary" to="/pricing">View plan</Link></article>)}</div></section>
         </main>
         <footer className="neo-landing-footer"><span>© {new Date().getFullYear()} Signal Forge</span><span>Financial tools are informational; no performance is guaranteed.</span><FooterSocialPreview /></footer>
       </div>
