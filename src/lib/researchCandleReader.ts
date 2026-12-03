@@ -18,8 +18,8 @@ export function createResearchCandleReader(fetchBars:FetchBars,now=Date.now){
    const current=flights.get(key);if(current)return copy(await current);
    if(flights.size>=3)return unavailable();
    const task=Promise.resolve().then(()=>fetchBars(symbol,timeframe)).then(raw=>{
-     const p=raw as {source?:unknown;candles?:unknown};
-     if(p?.source!=='binance'||!Array.isArray(p.candles)||p.candles.length<40||p.candles.length>160)return unavailable();
+     const p=raw as {source?:unknown;symbol?:unknown;interval?:unknown;candles?:unknown};
+     if(p?.source!=='binance'||p.symbol!==symbol||p.interval!==timeframe||!Array.isArray(p.candles)||p.candles.length<40||p.candles.length>160)return unavailable();
      const bars=p.candles as Candle[];
      if(bars.some((c,i)=>!c||![c.time,c.open,c.high,c.low,c.close,c.volume].every(Number.isFinite)||!Number.isSafeInteger(c.time)||c.time<=0||c.time>Math.floor(now()/1000)||c.low<=0||c.high<c.low||c.open<c.low||c.open>c.high||c.close<c.low||c.close>c.high||c.volume<0||(i>0&&c.time<=bars[i-1].time)))return unavailable();
      if(Math.floor(now()/1000)-bars[bars.length-1].time>2*TIMEFRAME_SECONDS[timeframe])return unavailable();
