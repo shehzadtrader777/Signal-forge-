@@ -1,6 +1,6 @@
 import { SignalsOnlyResearchPanel } from '../components/SignalsOnlyResearchPanel';
 import { MarketChartSelection } from '../components/MarketChartSelection';
-import { inferSignalTimeframe, matchesSignalTimeframe, matchesSignalAge, type SignalTimeframeFilter, type SignalAgeFilter } from '../lib/signalTimeMetadata';
+import { inferSignalTimeframe } from '../lib/signalTimeMetadata';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { Eye, Lock, RefreshCw, Wrench } from 'lucide-react';
@@ -9,7 +9,6 @@ import { PremiumWorkspaceOverview } from '../components/PremiumWorkspaceOverview
 import { ExchangeControlCenter } from '../components/ExchangeControlCenter';
 import { SmcVolumeProfilePanel } from '../components/SmcVolumeProfilePanel';
 import { TopGainersPanel } from '../components/TopGainersPanel';
-import { SignalCard } from '../components/SignalCard';
 import { RiskCalculatorModal } from '../components/RiskCalculatorModal';
 import { PatternScannerPanel } from '../components/PatternScannerPanel';
 import { CoordinatorHub } from '../components/CoordinatorHub';
@@ -41,7 +40,6 @@ import { generateDeterministicCandles } from '../lib/marketData';
 import { apiFetch, hasVerifiedOperatorSession } from '../lib/apiClient';
 import { auth } from '../lib/firebase';
 import type { BackendExecutionPipelineSnapshot } from '../lib/executionPipeline';
-import { selectInZoneWorkspaceSignals } from '../lib/workspaceSignalProjection';
 import { generateTopSignals, type TradingSignal } from '../lib/signals';
 import { runSmcVolumeProfileAgent, type SmcAgentAnalysis } from '../lib/smcAgent';
 import {
@@ -661,33 +659,6 @@ export function Dashboard() {
     };
   }, [emailDigestSig, refreshDigestStatus]);
 
-  const resolvedPinnedCount = useMemo(
-    () => pinnedSignals.filter((p) => isPinnedSignalResolved(p.status)).length,
-    [pinnedSignals]
-  );
-
-  const [cardTimeframe,setCardTimeframe]=useState<SignalTimeframeFilter>('ALL');
-  const [cardAge,setCardAge]=useState<SignalAgeFilter>('ALL');
-  const [cardNow,setCardNow]=useState(()=>Date.now());
-  useEffect(()=>{const timer=window.setInterval(()=>setCardNow(Date.now()),15000);return()=>window.clearInterval(timer);},[]);
-  // Only the read-only display is rotated; the pinned tracking and history remain untouched.
-  const inZoneWorkspaceSignals = useMemo(
-    () => selectInZoneWorkspaceSignals(pipelineSnapshot, Math.max(cardNow, Date.now())),
-    [pipelineSnapshot, cardNow]
-  );
-  const displayedSignalCards = useMemo(() => {
-    const byId = new Map<string, { signal: TradingSignal; record: (typeof pinnedSignals)[number] | undefined }>();
-    for (const cand of combinedCandidateSignals) byId.set(cand.id, {signal:cand,record:undefined});
-    for (const rec of pinnedSignals) byId.set(rec.signal.id, {signal:rec.signal,record:rec});
-    return inZoneWorkspaceSignals.flatMap(candidate => {
-      const item = byId.get(candidate.signalId);
-      if (!item || (item.record && isPinnedSignalResolved(item.record.status))) return [];
-      const sig = item.signal;
-      if (sig.symbol !== candidate.symbol || sig.direction !== candidate.direction ||
-          sig.analysisTimeframe !== candidate.timeframe || sig.entryPrice !== candidate.entryPrice) return [];
-      return [item];
-    });
-  }, [pinnedSignals, combinedCandidateSignals, inZoneWorkspaceSignals]);
   const inspectedCurrentRecord = inspectedSignalState
     ? pinnedSignals.find(rec => rec.signal.id === inspectedSignalState.signal.id) ?? inspectedSignalState.pinnedRecord
     : undefined;
@@ -699,7 +670,6 @@ export function Dashboard() {
       item.timeframe === inspectedSignalState.signal.analysisTimeframe &&
       item.entryPrice === inspectedSignalState.signal.entryPrice)?.entryZone
     : undefined;
-  const timeFilteredCards=displayedSignalCards.filter(item=>matchesSignalTimeframe(item.signal.analysisTimeframe,cardTimeframe)&&matchesSignalAge(item.signal.generatedAt,cardAge,cardNow));
 
   return (
     <div>
